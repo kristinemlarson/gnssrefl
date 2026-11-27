@@ -1082,14 +1082,16 @@ def remove_dc_component(
     # Fit polynomial on pele range if provided, otherwise full arc.
     # Polynomial.fit internally maps x to [-1, 1] before fitting, which keeps
     # the Vandermonde matrix well-conditioned and avoids numpy RankWarning.
-    if pele is not None:
-        pele_mask = (ele >= pele[0]) & (ele <= pele[1])
-        if np.sum(pele_mask) > polyV + 1:
-            poly = Polynomial.fit(ele[pele_mask], data[pele_mask], polyV)
+    with warnings.catch_warnings():
+        warnings.filterwarnings('ignore', message='The fit may be poorly conditioned')
+        if pele is not None:
+            pele_mask = (ele >= pele[0]) & (ele <= pele[1])
+            if np.sum(pele_mask) > polyV + 1:
+                poly = Polynomial.fit(ele[pele_mask], data[pele_mask], polyV)
+            else:
+                poly = Polynomial.fit(ele, data, polyV)
         else:
             poly = Polynomial.fit(ele, data, polyV)
-    else:
-        poly = Polynomial.fit(ele, data, polyV)
     data = data - poly(ele)
 
     return data
