@@ -37,8 +37,21 @@ def _parse_snr_filename(obsfile):
     doy = int(basename[4:7])               # 100
     yy = int(basename[9:11])               # 24
     year = 2000 + yy if yy < 80 else 1900 + yy
-    snr_type = int(basename.split('.snr')[1].replace('.gz', ''))  # 66
+    snr_type = int(basename.split('.snr')[1].split('.')[0])  # 66, also from .snr66.gz and .snr66.rt
     return station, year, doy, snr_type
+
+
+def is_realtime_snr(obsfile):
+    """True for a real-time SNR file written by stream2snr (.rt or .rt.gz)."""
+    name = os.path.basename(str(obsfile))
+    return name.endswith('.rt') or name.endswith('.rt.gz')
+
+
+def _complete_lines(obsfile, raw):
+    """The bytes of an SNR file without a last row that stream2snr has not finished writing."""
+    if str(obsfile).endswith('.rt') and not raw.endswith(b'\n'):
+        return raw[:raw.rfind(b'\n') + 1]
+    return raw
 
 
 def _get_adjacent_doy(year, doy, offset):
@@ -95,7 +108,7 @@ def load_snr_time_filtered(obsfile, sec_min=None, sec_max=None):
             raw = f.read()
     else:
         with open(obsfile, 'rb') as f:
-            raw = f.read()
+            raw = _complete_lines(obsfile, f.read())
 
     lines = raw.split(b'\n')
     data_lines = [l for l in lines if l and not l.startswith(b'%')]
@@ -139,7 +152,7 @@ def load_snr_time_filtered(obsfile, sec_min=None, sec_max=None):
     return np.loadtxt(BytesIO(subset))
 
 
-def read_snr(obsfile, buffer_hours=0, screenstats=False):
+def read_snr(obsfile, buffer_hours=0, screenstats=False, snr_source='auto'):
     """
     Load the contents of a SNR file into a numpy array, optionally including
     data from adjacent days.
@@ -155,6 +168,9 @@ def read_snr(obsfile, buffer_hours=0, screenstats=False):
         uses seconds > 86400. Default is 0 (single day only).
     screenstats : bool, optional
         print verbose information about buffer data loading. Default is False.
+    snr_source : str, optional
+        which files may supply the adjacent days: 'auto' (default), 'final' or
+        'rt', as in FileManagement.find_snr_file
 
     Returns
     -------
@@ -170,7 +186,10 @@ def read_snr(obsfile, buffer_hours=0, screenstats=False):
 
     """
     allGood = 1
-    if os.path.isfile(obsfile):
+    if os.path.isfile(obsfile) and str(obsfile).endswith('.rt'):
+        with open(obsfile, 'rb') as rt:
+            f = np.loadtxt(BytesIO(_complete_lines(obsfile, rt.read())), comments='%')
+    elif os.path.isfile(obsfile):
         f = np.loadtxt(obsfile,comments='%')
     else:
         print('No SNR file found')
@@ -200,7 +219,7 @@ def read_snr(obsfile, buffer_hours=0, screenstats=False):
 
         # Get previous day data (last buffer_hours only)
         prev_year, prev_doy = _get_adjacent_doy(year, doy, -1)
-        prev_obsfile, prev_snre = FileManagement(station, 'snr_file', prev_year, prev_doy, snr_type=snr_type).find_snr_file()
+        prev_obsfile, prev_snre = FileManagement(station, 'snr_file', prev_year, prev_doy, snr_type=snr_type).find_snr_file(snr_source=snr_source)
         if prev_snre:
             threshold = 86400 - buffer_seconds
             prev_data = load_snr_time_filtered(prev_obsfile, sec_min=threshold)
@@ -226,7 +245,7 @@ def read_snr(obsfile, buffer_hours=0, screenstats=False):
 
         # Get next day data (first buffer_hours only)
         next_year, next_doy = _get_adjacent_doy(year, doy, +1)
-        next_obsfile, next_snre = FileManagement(station, 'snr_file', next_year, next_doy, snr_type=snr_type).find_snr_file()
+        next_obsfile, next_snre = FileManagement(station, 'snr_file', next_year, next_doy, snr_type=snr_type).find_snr_file(snr_source=snr_source)
         if next_snre:
             next_data = load_snr_time_filtered(next_obsfile, sec_max=buffer_seconds)
             if next_data is not None:

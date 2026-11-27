@@ -862,7 +862,8 @@ def phase_tracks(station, year, doy, snr_type, fr_list, station_config,
     dec = station_config.get('dec') or 1
     dbhz = station_config.get('dbhz') or False
     recompute_lsp = station_config.get('recompute_lsp', False)
-    _, snrexist = FileManagement(station, 'snr_file', year, doy, snr_type=snr_type).find_snr_file()
+    _, snrexist = FileManagement(station, 'snr_file', year, doy, snr_type=snr_type).find_snr_file(
+        snr_source=station_config.get('snr_source', 'auto'))
 
     l2c_list, l5_list = g.l2c_l5_list(year,doy)
 

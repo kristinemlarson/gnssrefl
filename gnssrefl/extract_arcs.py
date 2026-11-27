@@ -30,7 +30,7 @@ import pandas as pd
 from tqdm import tqdm
 
 import gnssrefl.gps as g
-from gnssrefl.read_snr_files import read_snr
+from gnssrefl.read_snr_files import is_realtime_snr, read_snr
 from gnssrefl.utils import circular_mean_deg, circular_distance_deg, FileManagement
 from gnssrefl.gnss_frequencies import (
     BEIDOU_GEO_SATS,
@@ -416,6 +416,16 @@ def filter_excluded_satellites(
     return snr_array[~np.isin(snr_array[:, 0], list(excluded))]
 
 
+def tag_snr_source(arcs, obsfile):
+    """
+    Sets ``metadata['snr_source']`` of each arc to 'rt' if obsfile is a
+    real-time SNR file (written by stream2snr) and to 'final' otherwise.
+    """
+    source = 'rt' if is_realtime_snr(obsfile) else 'final'
+    for metadata, _ in arcs:
+        metadata['snr_source'] = source
+
+
 def extract_arcs_from_station(
     station: str,
     year: int,
@@ -431,6 +441,7 @@ def extract_arcs_from_station(
     track_cache: Optional[Dict[str, Any]] = None,
     tag_with_legacy_apriori: bool = False,
     refraction_verbose: bool = True,
+    snr_source: Optional[str] = None,
     **kwargs,
 ) -> List[Tuple[Dict[str, Any], Dict[str, np.ndarray]]]:
     """
@@ -485,6 +496,13 @@ def extract_arcs_from_station(
     refraction_verbose : bool
         Forwarded as ``verbose`` to apply_refraction so batch callers can
         silence the per-day refraction prints. Default: True.
+    snr_source : str, optional
+        Which SNR file to read. 'auto': the SNR file, or the real-time file
+        written by stream2snr (.rt) when there is no SNR file. 'final': the
+        SNR file only. 'rt': the real-time file only. The same choice applies
+        to the adjacent days read for ``buffer_hours``. Default: None, which
+        uses ``station_config['snr_source']`` (set by gnssir_input), or
+        'auto' if that is not set.
     **kwargs
         Additional keyword arguments passed to ``extract_arcs()``
 
@@ -501,6 +519,9 @@ def extract_arcs_from_station(
     ValueError
         If both ``track_file`` and ``tag_with_legacy_apriori=True`` are set.
     """
+    if snr_source is None:
+        snr_source = (station_config or {}).get('snr_source', 'auto')
+
     if tag_with_legacy_apriori and track_file is not None:
         raise ValueError(
             "extract_arcs_from_station: 'track_file' and 'tag_with_legacy_apriori=True' "
@@ -513,16 +534,19 @@ def extract_arcs_from_station(
             f"Run vwc_input (default path) or build_tracks before tagging arcs."
         )
 
-    obsfile, snr_exists = FileManagement(station, 'snr_file', year, doy, snr_type=snr_type).find_snr_file(gzip=gzip)
+    obsfile, snr_exists = FileManagement(station, 'snr_file', year, doy, snr_type=snr_type).find_snr_file(
+        gzip=gzip, snr_source=snr_source)
     if not snr_exists:
         raise FileNotFoundError(
             f"SNR file not found for station={station}, year={year}, "
             f"doy={doy}, snr_type={snr_type}: {obsfile}"
         )
+    if is_realtime_snr(obsfile):
+        print('Using the real-time SNR file', obsfile)
 
     screenstats = kwargs.get('screenstats', False)
     allGood, snr_array, _, _ = read_snr(
-        obsfile, buffer_hours=buffer_hours, screenstats=screenstats,
+        obsfile, buffer_hours=buffer_hours, screenstats=screenstats, snr_source=snr_source,
     )
     if not allGood:
         print(f'No usable SNR data for {station} {year} {doy}, skipping')
@@ -535,6 +559,7 @@ def extract_arcs_from_station(
         snr_array = apply_refraction(snr_array, station_config, year, doy, verbose=refraction_verbose)
 
     arcs = extract_arcs(snr_array, freq=freq, year=year, doy=doy, **kwargs)
+    tag_snr_source(arcs, obsfile)
 
     if track_file is not None:
         attach_track_id(arcs, track_file, year, doy, track_cache=track_cache)
@@ -586,6 +611,7 @@ def extract_arcs_from_file(
     obsfile: str,
     freq: Optional[Union[int, List[int]]] = None,
     buffer_hours: float = 2,
+    snr_source: str = 'auto',
     **kwargs,
 ) -> List[Tuple[Dict[str, Any], Dict[str, np.ndarray]]]:
     """
@@ -601,6 +627,10 @@ def extract_arcs_from_file(
         Frequency code(s). Default: None (auto-detect)
     buffer_hours : float
         Hours of data from adjacent days. Default: 2
+    snr_source : str
+        Which files may supply the adjacent days: 'auto' (default), 'final' or
+        'rt', as in ``extract_arcs_from_station()``. *obsfile* itself is read
+        whatever kind it is.
     **kwargs
         Additional keyword arguments passed to ``extract_arcs()``
 
@@ -618,12 +648,14 @@ def extract_arcs_from_file(
     """
     screenstats = kwargs.get('screenstats', False)
     allGood, snr_array, _, _ = read_snr(
-        obsfile, buffer_hours=buffer_hours, screenstats=screenstats,
+        obsfile, buffer_hours=buffer_hours, screenstats=screenstats, snr_source=snr_source,
     )
     if not allGood:
         raise RuntimeError(f"read_snr failed for: {obsfile}")
 
-    return extract_arcs(snr_array, freq=freq, **kwargs)
+    arcs = extract_arcs(snr_array, freq=freq, **kwargs)
+    tag_snr_source(arcs, obsfile)
+    return arcs
 
 
 def extract_arcs(

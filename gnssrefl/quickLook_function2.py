@@ -20,7 +20,7 @@ from gnssrefl.utils import FileManagement
 
 
 def quickLook_function(station, year, doy, snr_type,f,e1,e2,minH,maxH,reqAmp,pele,satsel,PkNoise,
-        pltscreen,azim1,azim2,ediff, delTmax,hires_figs,**kwargs):
+        pltscreen,azim1,azim2,ediff, delTmax,hires_figs,snr_source='auto',**kwargs):
     """
     This is the main function to compute spectral characteristics of a SNR file.
     It takes in all user inputs and calculates reflector heights. It makes two png files to summarize
@@ -74,6 +74,10 @@ def quickLook_function(station, year, doy, snr_type,f,e1,e2,minH,maxH,reqAmp,pel
          maximum arc length in minutes
     hires_figs: bool
          whether to use eps instead of png
+    snr_source : str, optional
+        which SNR file to read. 'auto' (default) is the SNR file, or the real-time
+        file written by stream2snr when there is none. 'final' is the SNR file
+        only and 'rt' is the real-time file only.
 
     """
     # March 28, 2025 made 307 no longer illegal
@@ -146,7 +150,7 @@ def quickLook_function(station, year, doy, snr_type,f,e1,e2,minH,maxH,reqAmp,pel
     pltname = 'temp.png' # default plot
     requireAmp = reqAmp[0]
 
-    obsfile, snre = FileManagement(station, 'snr_file', year, doy, snr_type=snr_type).find_snr_file()
+    obsfile, snre = FileManagement(station, 'snr_file', year, doy, snr_type=snr_type).find_snr_file(snr_source=snr_source)
     allGood, snrD, nrows, ncols = snr.read_snr(obsfile)
 
     if allGood == 0:

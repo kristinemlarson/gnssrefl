@@ -235,6 +235,8 @@ File structure for station abcd in the year YYYY (last two characters YY), doy D
 
 - REFL_CODE/YYYY/snr/abcd/abcdDDD0.YY.snr66  - SNR files 
 
+- REFL_CODE/YYYY/snr/abcd/abcdDDD0.YY.snr66.rt  - real-time SNR files written by stream2snr
+
 - REFL_CODE/YYYY/rinex/abcd/  - RINEX files of various flavors can be stored here
 
 - REFL_CODE/YYYY/results/abcd/DDD.txt  Lomb Scargle analysis goes here
@@ -307,6 +309,12 @@ The constellation people themselves do not use them.  See below for more informa
 I do not currently use SBAS signals, but they would be easy to add if someone wants to make a PR.
 I suggest 400 be added to such signals and someone needs to define the various organizations that 
 run SBAS satellites. 
+
+### Real-time SNR files
+
+[stream2snr](stream2snr.md) writes SNR files from NTRIP streams on the fly. They use the same columns and live in the same directory as standard SNR files, just with a `.rt` suffix (e.g., `abcd0030.21.snr66.rt`). At the end of the day, the file is gzipped to `.rt.gz`.
+
+By default, real-time files are only used when no regular SNR file exists for that day. You can override this with the `snr_source` option in gnssir_input: `auto` (the default fallback behavior), `final` (regular files only), or `rt` (real-time files only).
 
 ## GNSS frequencies
 

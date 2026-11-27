@@ -35,6 +35,8 @@ def parse_arguments():
     parser.add_argument("-delTmax",  default=None, type=float, help="maximum arc length, in minutes, (default is 75 )")
     parser.add_argument("-plt", default=None, type=str, help="Set to false to turn off plots to the screen.")
     parser.add_argument("-hires_figs", default=None, type=str, help="Set to true to make eps instead of png.")
+    parser.add_argument("-snr_source", default=None, type=str, choices=['auto', 'final', 'rt'],
+                        help="which SNR file to read: auto (default, the SNR file, or the real-time .rt file if there is none), final (the SNR file only) or rt (the real-time file only)")
 
     g.print_version_to_screen()
 
@@ -53,7 +55,7 @@ def quicklook(station: str, year: int, doy: int,
               snr: int = 66, fr: int = 1, ampl: float = 7., e1: float = 5, e2: float = 25, h1: float = 0.5,
               h2: float = 8., sat: int = None, peak2noise: float = 3., screenstats: bool = False,
               plt: bool = True, azim1: float = 0., azim2: float = 360., ediff: float = 2.0,
-              delTmax : float=75.0, hires_figs : bool=False ):
+              delTmax : float=75.0, hires_figs : bool=False, snr_source : str='auto'):
     """
 
     quickLook assessment of GNSS-IR results using SNR data. It creates two plots: one with periodograms for
@@ -165,6 +167,11 @@ def quicklook(station: str, year: int, doy: int,
 
     hires_figs : bool, optional
         eps instead of png files
+
+    snr_source : str, optional
+        which SNR file to read. 'auto' (default) is the SNR file, or the real-time
+        file written by stream2snr when there is none. 'final' is the SNR file
+        only and 'rt' is the real-time file only.
     """
 
     vers = 'gnssrefl version ' + str(g.version('gnssrefl'))
@@ -206,7 +213,7 @@ def quicklook(station: str, year: int, doy: int,
     args = {'station': station.lower(), 'year': year, 'doy': doy, 'snr_type': snr, 'f': fr[0], 'reqAmp': ampl, 'e1': e1,
             'e2': e2, 'minH': h1, 'maxH': h2, 'PkNoise': peak2noise, 'satsel': sat, 'pele': pele,
             'pltscreen': pltscreen, 'screenstats': screenstats, 'azim1': azim1, 'azim2': azim2, 'ediff': ediff, 
-            'delTmax': delTmax, 'hires_figs': hires_figs}
+            'delTmax': delTmax, 'hires_figs': hires_figs, 'snr_source': snr_source}
 
     deltaRH = h2-h1
     if (deltaRH <= 0):
