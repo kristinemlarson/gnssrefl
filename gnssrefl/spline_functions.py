@@ -20,6 +20,7 @@ import gnssrefl.gps as g
 import gnssrefl.refraction as refr
 from gnssrefl.gnss_frequencies import get_wavelength, get_glonass_wavelength, signal_label_to_freq
 from gnssrefl.gnss_frequencies import CONSTELLATIONS, CONSTELLATION_CHARS
+import gnssrefl.extract_arcs as arcs 
 
 
 def make_wavelength_column(nr,snrdata,signal):
@@ -860,18 +861,9 @@ def snr2spline(station,year,doy, azilims, elvlims,rhlims, precision, kdt, snrfit
     This documentation was provided by the original author, David Purnell
     """
 
-    #print(doplot, ' doplot setting')
-    imodel = 0 # no refraction
+
     if 'station_config' in kwargs:
         station_config = kwargs.get('station_config')
-        print('Thisi is a minimal refraction correction. Please submit a PR if you')
-        print('would like to implement a better one.')
-        if station_config['refraction']:
-            imodel = 1 #
-        # this should be the correct date if you want a better model 
-        dmjd = 59580 # fake number
-        p,T,irefr,humidity, Tm, lapse_rate = set_refraction_model(station, dmjd,station_config,imodel)
-        print('refraction parameters ', p,T,humidity,irefr)
 
     if 'rough_in' in kwargs:
         rough_in  = kwargs.get('rough_in')
@@ -879,6 +871,11 @@ def snr2spline(station,year,doy, azilims, elvlims,rhlims, precision, kdt, snrfit
         extension = kwargs.get('extension')
     else:
         extension = None
+
+    if 'refr_model' in station_config:
+        refr_model = kwargs.get('refr_model')
+    else:
+        refr_model = 1 # this is the default in gnssir
 
     risky = False
     if 'risky' in kwargs:
@@ -974,11 +971,10 @@ def snr2spline(station,year,doy, azilims, elvlims,rhlims, precision, kdt, snrfit
 
     nr,nc = snrdata.shape
     print('Number of obs', nr, ' number of days', numdays)
-    if imodel == 1:
-        #print('Modifying elevation angles for a simple refraction correction')
-        #print('Elevation angle before ', snrdata[0,1])
-        correctedE = refr.corr_el_angles(snrdata[:,1], p,T)
-        snrdata[:,1] = correctedE
+
+    #print('Elevation angle before', snrdata[0,1])
+    # now doing the refraction correction the same way as gnssir
+    snrdata = arcs.apply_refraction(snrdata, station_config, year, doy, verbose=True)
     #print('Elevation angle after', snrdata[0,1])
 
     invout = {}
@@ -1112,7 +1108,7 @@ def snr2spline(station,year,doy, azilims, elvlims,rhlims, precision, kdt, snrfit
         invout['kval_js'] = kval_js[1:-1]  # dont save first and last points
         invout['outparams_js'] = outparams_js
         s2 = time.time()
-        print('Time spent in snrfit', round(s2-s1,2), ' seconds')
+        #print('Time spent in snrfit', round(s2-s1,2), ' seconds')
 
     if True:
         delta_out = 300 # seconds

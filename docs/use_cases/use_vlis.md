@@ -2,6 +2,12 @@
 
 ## vlsi
 
+** November 27, 2026**
+
+I have removed access to the tar file of vlis RINEX files. It was being served from
+my personal website and that is no longer appropriate.
+
+
 **Unfortunately I had to turn off the web app in late 2023. When I get a chance I will update this document.**
 
 **Updated June 4, 2023 to use gnssir_input**
@@ -33,22 +39,14 @@ you can get the tidal range without a colocated tide gauge sensor - e.g. there a
 
 GNSS-IR has a Nyquist.  While I won't discuss it here (see [Roesler and Larson, 2018](https://link.springer.com/article/10.1007/s10291-018-0744-8) for details), it is an issue at VLIS. The easiest VLIS data to find are the 30 second data
 deposited by geodesists at various global archives. This sample rate would be fine for 
-an antenna 6 meters above the water e.g. But at VLIS - with the known tidal range - we are really too close to the L1 Nyquist to use 30 second data. You can use the 30 second data for L2/L5, but
+an antenna 6 meters above the water e.g. But at VLIS - with the known tidal range - we are 
+really too close to the L1 Nyquist to use 30 second data. You can use the 30 second data for L2/L5, but
 you are basically throwing away half your data if ignore L1. 
 
 So what *can* you do? The good news is that this site reliably reports high-rate GNSS data. 
 The bad news is that the sample rate is 1 second. And you do not need 1 second data for this site; 15 
-second data is fine. If you retain the 1 second data, all the <code>gnssrefl</code> programs will be pretty slow.
-
-To get you started so that you don't have to download and manipulate 1 sec GNSS files (which come 
-in 96 separate files!), I have made some smaller 15 second RINEX files for you. They are 
-available in this [tar file.](https://morefunwithgps.com/public_html/vlis_2022.tar)
-After downloading, <code>tar -xvf vlis_tar.2022</code>. There should be 14 gzipped files in RINEX 2.11 format.
-Instead of using <code>gnssrefl</code> I am going to show you how to use the web app. Open a browser and 
-type in <code>gnss-reflections.org</code>. You will be using the RINEX upload option which is in the center.
-Load one of the RINEX files and press the submit button.  Depending on your internet connection, your
-answer should pop up in about 10 seconds. The writing in magenta are comments I have added to 
-point out various things.
+second data is fine. I suggest that you use the dec in rinex2snr option. I used to provide decimated RINEX 
+files, but that is no longer an option.
 
 <p align=center>
 <img src=../_static/vlis-default.jpg width=800/>

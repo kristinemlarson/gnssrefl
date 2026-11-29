@@ -13,6 +13,9 @@ PR about [Beidou signals](https://github.com/kristinemlarson/gnssrefl/pull/444)
 
 removed morefunwithgps.com links.
 
+I added standard refraction models used in gnssir.  add refr_model to your json file if 
+you want to use something other than the default.
+
 
 ## 4.3.0
 

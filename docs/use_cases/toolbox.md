@@ -1,5 +1,12 @@
 # GPS  Tool Box
 
+Update November 27, 2026: 
+
+* This was put together for what used to be the GPS Tool Box.  Unfortunately
+thi repository is no longer supported by the publishers of the GPS Solutions nor
+the NGS. While the instructions might still work, I am no longer willing to store
+RINEX files for it on my personal website. *
+
 ## mnis00aus
 
 This is a use case put together to allow the GPS Tool Box to test instllation
@@ -19,6 +26,9 @@ Step three: analyze mnis00aus data
 The RINEX 3 files for this site have been downloaded from geoscience australia.
 They were then translated to RINEX 2.11 and stored at public website. We will 
 use this dataset in order to be sure that you have access to the needed RINEX files.
+
+** Apologies - but I no longer provide this file of MNIS files.  The MNIS RINEX files are available
+from Geoscience Australia. **
 
 wget https://morefunwithgps.com/public_html/mnis2023.tar
 

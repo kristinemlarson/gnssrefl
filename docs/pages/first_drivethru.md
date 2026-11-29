@@ -65,8 +65,6 @@
 
 * [St Michael, Alaska USA](https://gnssrefl.readthedocs.io/en/latest/use_cases/use_at01.html)
 
-* [Vlissingen, the Netherlands](https://gnssrefl.readthedocs.io/en/latest/use_cases/use_vlis.html)
-
 * [Puerto Penasco, Mexico](https://gnssrefl.readthedocs.io/en/latest/use_cases/use_tnpp.html)
 
 * [Elbe River, Germany](https://gnssrefl.readthedocs.io/en/latest/use_cases/use_tggo.html)
