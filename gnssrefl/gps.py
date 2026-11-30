@@ -17,6 +17,7 @@ import sys
 import sqlite3
 import warnings
 import zipfile
+import urllib.request
 from urllib.parse import urlparse
 import time
 from ftplib import FTP #import FTP commands from python's built-in ftp library
@@ -5034,6 +5035,26 @@ def ultra_gfz_orbits(year,month,day,hour):
     return littlename, fdir, foundit
 
 
+def download_with_timeout(url, filename, timeout=20):
+    """
+    Downloads a url to a file, giving up if the server is silent for
+    longer than the timeout. Nothing is written unless the whole file arrives.
+
+    Parameters
+    ----------
+    url : str
+        address of the file
+    filename : str
+        where the file is written
+    timeout : float
+        seconds to wait for the server at any step
+    """
+    with urllib.request.urlopen(url, timeout=timeout) as response:
+        contents = response.read()
+    with open(filename, 'wb') as f:
+        f.write(contents)
+
+
 def get_wuhan_orbits(year: int, month: int, day: int, hour: int) -> [str, str, bool]:
     """
     Downloads ultra-rapid Wuhan sp3 file and stores them in $ORBITS
@@ -5065,7 +5086,7 @@ def get_wuhan_orbits(year: int, month: int, day: int, hour: int) -> [str, str, b
     _, _, doy, _, _, _ = ymd2ch(year, month, day)
     product_year = year
 
-    url_base = f'ftp://igs.gnsswhu.cn/pub/gnss/products/mgex/{gps_week}/'
+    url_bases = [f'ftp://igs.gnsswhu.cn/pub/gnss/products/mgex/{gps_week}/']
     orbit_epoch = (year, doy, hour)
     if orbit_epoch < (2019, 109, 0):
         raise ValueError("Wuhan ULA SP3 files in the wum2 archive start at 2019-04-19")
@@ -5086,8 +5107,9 @@ def get_wuhan_orbits(year: int, month: int, day: int, hour: int) -> [str, str, b
         # get new ymd values
         tyear, tmonth, tday = ydoy2ymd(product_year,doy)
         gps_week, _ = kgpsweek(tyear, tmonth, tday, 0, 0, 0)
-        # get new url_base
-        url_base = f'ftp://igs.gnsswhu.cn/pub/gnss/products/mgex/{gps_week}/'
+        # the IGN archive has these files too, and is tried if Wuhan fails
+        url_bases = [f'ftp://igs.gnsswhu.cn/pub/gnss/products/mgex/{gps_week}/',
+                     f'ftp://igs.ign.fr/pub/igs/products/{gps_week}/']
 
         filename = f'WUM0MGXNRT_{product_year}{doy:03}{hour:02}00_02D_05M_ORB.SP3.gz'
 
@@ -5095,12 +5117,15 @@ def get_wuhan_orbits(year: int, month: int, day: int, hour: int) -> [str, str, b
     print(filename)
     orbit_dir = f'{os.environ["ORBITS"]}/{product_year}/sp3'
     if not os.path.isfile(f'{orbit_dir}/{unzipped_filename}'):
-        try:
-            wget.download(f'{url_base}{filename}', filename)
-            subprocess.call(['gunzip', filename])
-        except:
-            print('Problems downloading ultra-rapid Wuhan orbit')
-            print(f'{url_base}{filename}')
+        for url_base in url_bases:
+            try:
+                download_with_timeout(f'{url_base}{filename}', filename)
+                subprocess.call(['gunzip', filename])
+            except:
+                print('Problems downloading ultra-rapid Wuhan orbit')
+                print(f'{url_base}{filename}')
+            if os.path.isfile(unzipped_filename):
+                break
         if os.path.isfile(unzipped_filename):
             print('\n')
             store_orbitfile(unzipped_filename, product_year, 'sp3')

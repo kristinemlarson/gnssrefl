@@ -512,7 +512,7 @@ class FileManagement:
         filename = f'{sta}{cdoy}0.{cyy}.snr{self.snr_type}'
         return self.xdir / cyyyy / 'snr' / sta / filename
 
-    def find_snr_file(self, gzip=None):
+    def find_snr_file(self, gzip=None, snr_source='auto'):
         """
         Find an SNR file, optionally converting to match the desired storage format.
 
@@ -529,11 +529,29 @@ class FileManagement:
             If None (default): find whatever exists, no conversion.
             If True: prefer .gz. Compress uncompressed files.
             If False: prefer uncompressed. Decompress .gz files.
+        snr_source : str
+            'auto' (default): the SNR file, or the real-time file written by
+            stream2snr (.rt or .rt.gz) when there is no SNR file.
+            'final': the SNR file only. 'rt': the real-time file only.
 
         Returns
         -------
         tuple: (Path, bool) - (file_path, found)
         """
+        if snr_source not in ('auto', 'final', 'rt'):
+            raise ValueError(f"snr_source must be 'auto', 'final' or 'rt', not {snr_source!r}")
+        if snr_source != 'rt':
+            path, found = self._find_final_snr_file(gzip)
+            if found or snr_source == 'final':
+                return path, found
+        realtime = Path(str(self._get_snr_path()) + '.rt')
+        for path in (realtime, Path(str(realtime) + '.gz')):
+            if path.exists() and path.stat().st_size > 0:
+                return path, True
+        return (realtime if snr_source == 'rt' else self._get_snr_path()), False
+
+    def _find_final_snr_file(self, gzip=None):
+        """find_snr_file for the SNR file alone, without the real-time file."""
         for uppercase in [False, True]:
             base = self._get_snr_path(uppercase=uppercase)
             gz_path = Path(str(base) + '.gz')

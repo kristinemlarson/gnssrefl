@@ -1,9 +1,12 @@
 import subprocess
 from unittest import mock
 
+import gzip
+import io
 import os
 import shutil
 import urllib.error
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -94,7 +97,7 @@ def test_checkEGM_creates_missing_files_directory(tmp_path, mocker):
 
 def test_get_wuhan_orbits_uses_previous_year_on_january_first(tmp_path, mocker):
     """The NRT orbit for January 1 is the previous year's December 31 file."""
-    mocker.patch("wget.download")
+    download = mocker.patch("gnssrefl.gps.download_with_timeout")
     mocker.patch("subprocess.call")
 
     with mock.patch.dict(os.environ, {"ORBITS": str(tmp_path)}):
@@ -104,7 +107,29 @@ def test_get_wuhan_orbits_uses_previous_year_on_january_first(tmp_path, mocker):
     assert filename == expected
     assert orbit_dir == str(tmp_path / "2024" / "sp3")
     assert found is False
-    wget.download.assert_called_once_with(
-        f"ftp://igs.gnsswhu.cn/pub/gnss/products/mgex/2347/{expected}.gz",
-        f"{expected}.gz",
-    )
+    # nothing was downloaded from Wuhan, so the IGN archive is tried next
+    assert download.call_args_list == [
+        mock.call(f"ftp://igs.gnsswhu.cn/pub/gnss/products/mgex/2347/{expected}.gz", f"{expected}.gz"),
+        mock.call(f"ftp://igs.ign.fr/pub/igs/products/2347/{expected}.gz", f"{expected}.gz"),
+    ]
+
+
+def test_get_wuhan_orbits_tries_ign_when_wuhan_stops_answering(tmp_path, mocker, monkeypatch):
+    """A Wuhan download that times out is followed by the IGN download."""
+    asked = []
+
+    def urlopen(url, timeout):
+        asked.append((urlparse(url).hostname, timeout))
+        if "igs.gnsswhu.cn" in url:
+            raise TimeoutError("timed out")
+        return io.BytesIO(gzip.compress(b"orbit"))
+
+    mocker.patch("urllib.request.urlopen", side_effect=urlopen)
+    monkeypatch.chdir(tmp_path)
+
+    with mock.patch.dict(os.environ, {"ORBITS": str(tmp_path)}):
+        filename, orbit_dir, found = get_wuhan_orbits(2025, 1, 2, 0)
+
+    assert found is True
+    assert asked == [("igs.gnsswhu.cn", 20), ("igs.ign.fr", 20)]
+    assert (tmp_path / "2025" / "sp3" / filename).read_bytes() == b"orbit"

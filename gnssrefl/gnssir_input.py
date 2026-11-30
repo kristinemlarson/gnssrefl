@@ -74,6 +74,8 @@ def parse_arguments():
     parser.add_argument("-gzip", default=None, type=str, help="Re-gzip SNR files after gnssir reads them, default is T")
     parser.add_argument("-include_geo", default=None, type=str, help="Include GEO satellites; default is False")
     parser.add_argument("-exclude_satellites", default=None, type=parse_satellite_list, help="Comma-separated satellite numbers to exclude")
+    parser.add_argument("-snr_source", default=None, type=str, choices=['auto', 'final', 'rt'],
+                        help="which SNR file to read: auto (default, the SNR file, or the real-time .rt file if there is none), final (the SNR file only) or rt (the real-time file only)")
 
     args = parser.parse_args().__dict__
 
@@ -100,7 +102,7 @@ def make_gnssir_input(station: str, lat: float=0, lon: float=0, height: float=0,
                       subdaily_spline_outlier1: float=None, subdaily_spline_outlier2: float=None, snr: int=None, 
                       stream: str=None , samplerate: int=None, dec: int=None, orb: str=None, archive: str=None,
                       Hdates: str=None, gzip: bool=True, include_geo: bool=False,
-                      exclude_satellites: list=None):
+                      exclude_satellites: list=None, snr_source: str='auto'):
 
     """
     This new script sets the Lomb Scargle analysis strategy you will use in gnssir. It saves your inputs 
@@ -351,6 +353,11 @@ def make_gnssir_input(station: str, lat: float=0, lon: float=0, height: float=0,
     exclude_satellites : list of int, optional
         additional satellites to exclude. Default is an empty list.
 
+    snr_source : str, optional
+        which SNR file to read. 'auto' (default) is the SNR file, or the
+        real-time file written by stream2snr when there is none. 'final' is
+        the SNR file only and 'rt' is the real-time file only.
+
 
     """
     if Hdates is None:
@@ -544,6 +551,9 @@ def make_gnssir_input(station: str, lat: float=0, lon: float=0, height: float=0,
 
     station_config['include_geo'] = include_geo
     station_config['exclude_satellites'] = exclude_satellites or []
+
+    # which SNR file to read: 'auto', 'final' or 'rt' (real-time files from stream2snr)
+    station_config['snr_source'] = snr_source
 
     # default will now be False ....
     # send some information on periodogram RH retrievals to the screen

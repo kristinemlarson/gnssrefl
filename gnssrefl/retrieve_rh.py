@@ -251,7 +251,6 @@ def retrieve_rh(station, year, doy, extension, station_config, arcs, screenstats
         print('No good retrievals found so no LSP file should be created ')
         lspname = FileManagement(station, 'gnssir_result', year, doy, extension=extension).get_file_path(ensure_directory=False)
         orgexist = lspname.is_file()
-        print(lspname,orgexist)
         if orgexist:
             subprocess.call(['rm', '-f', str(lspname)])
 
