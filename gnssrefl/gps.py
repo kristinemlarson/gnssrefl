@@ -4217,9 +4217,10 @@ def big_Disk_in_DC_hourly(station, year, month, day,idtag):
     crinexfile = station + cdoy + idtag + '.' + cyy + 'o.gz'
     rinexfile =  station + cdoy + idtag + '.' + cyy + 'o'
     # do not know if this works - but what the hey
-    mainadd = 'https://geodesy.noaa.gov/corsdata/rinex/'
     #mainadd = 'ftp://www.ngs.noaa.gov/cors/rinex/'
-    url = mainadd + cyyyy + '/' + cdoy+ '/' + station + '/' + crinexfile
+    #mainadd = 'https://geodesy.noaa.gov/corsdata/rinex/'
+    mainadd = 'https://noaa-cors-pds.s3.amazonaws.com/rinex/'
+    url = mainadd + cyyyy + '/' + cdoy + '/' +  station + '/' + crinexfile
     print(url)
     try:
         wget.download(url, out=crinexfile)

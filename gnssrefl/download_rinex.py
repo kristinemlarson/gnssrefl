@@ -52,7 +52,7 @@ def download_rinex(station: str, year: int, month: int, day: int, rate: str = 'l
 
     decimate does not seem to do anything, at least not for RINEX 2.11 files
 
-    bkg option is changed.  now must specify bkg-igs or bkg-euref
+    bkg option is changed.  now must specify bkg-igs or bkg-euref or bkg-bfg
 
     Examples
     --------
@@ -99,7 +99,9 @@ def download_rinex(station: str, year: int, month: int, day: int, rate: str = 'l
 
             bkg-euref : Euref folder of BKG German Agency for Cartography and Geodesy
 
-            bfg : German Agency for water research, only Rinex 3 (no longer works)
+            bkg-bfg : German Agency for water research, only Rinex 3 (only since late 2025. If 
+            you require earlier data, gnssrefl cannot provide it for you. You can
+            try contacting BFG directly.
 
             ga : Geoscience Australia
 
@@ -169,7 +171,7 @@ def download_rinex(station: str, year: int, month: int, day: int, rate: str = 'l
     if 'bkg' in archive:
         if (archive == 'bkg'):
             print('You have not specified which BKG archive you want.')
-            print('You must select bkg-igs or bkg-euref.')
+            print('You must select bkg-igs or bkg-euref or bkg-bfg.')
             sys.exit()
         if 'euref' in archive:
             bkg = 'EUREF'

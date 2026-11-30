@@ -80,6 +80,8 @@ def just_bkg(cyyyy, cdoy, file_name):
     """
 
     looks for RINEX files at BKG in two directories
+    this is pretty dumb as written.  it should know which 
+    subdirectory it is looking for ...
 
     Parameters
     ----------
@@ -93,9 +95,10 @@ def just_bkg(cyyyy, cdoy, file_name):
         expected RINEX filename
 
     """
-    # BKG has two separate archives - 
+    # BKG has three separate archives - 
     dir1 = 'https://igs.bkg.bund.de/root_ftp/IGS/obs/' + cyyyy + '/' + cdoy + '/'
     dir2 = 'https://igs.bkg.bund.de/root_ftp/EUREF/obs/' + cyyyy + '/' + cdoy + '/'
+    dir3 = 'https://igs.bkg.bund.de/root_ftp/BfGNet/obs/' + cyyyy + '/' + cdoy + '/'
     print('>>> Trying first : ',dir1+file_name)
     fexist = False
     try:
@@ -104,12 +107,18 @@ def just_bkg(cyyyy, cdoy, file_name):
         #fexist = True
     except:
         print('did not find the RINEX 3 file')
+
     if (not fexist):
         print('>>> Now trying: ',dir2+file_name)
         try:
             fexist = g.replace_wget(dir2+file_name, file_name)
-            #wget.download(dir2+file_name,file_name)
-            #fexist = True
+        except:
+            print('did not find it there either')
+
+    if (not fexist):
+        print('>>> Now trying: ',dir3+file_name)
+        try:
+            fexist = g.replace_wget(dir3+file_name, file_name)
         except:
             print('did not find it there either')
 
@@ -555,7 +564,8 @@ def universal_rinex2(station, year, doy, archive,screenstats):
         yy,mm,dd = g.ydoy2ymd(year,doy)
         file_name, foundit = g.big_Disk_work_hard(station,yy,mm,dd,delete_hourly)
     elif (archive == 'ngs'):
-        dir1 = 'https://geodesy.noaa.gov/corsdata/rinex/' + cydoy + '/' + station + '/'
+        #dir1 = 'https://geodesy.noaa.gov/corsdata/rinex/' + cydoy + '/' + station + '/'
+        dir1 = 'https://noaa-cors-pds.s3.amazonaws.com/rinex/' + cydoy +  station  + '/'
         file_name = oname + '.gz' ; url = dir1 + file_name
         print(url)
         foundit = g.replace_wget(url,file_name)

@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## 4.3.1
 
+fixed BFG archive so that it is now supported by bkg-bfg
+
+fixed NGS archive for regular and hourly downloads.
+
+added stream2snr
+
 adding an extension option to invsnr_input, invsnr, and merge_invsnr.
 
 added [Townsend PR](https://github.com/kristinemlarson/gnssrefl/pull/448)  that improves speed to invsnr
