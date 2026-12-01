@@ -23,6 +23,7 @@ using a locally installed python version, python version 3.10 is required.
    pages/file_structure.md
    pages/mydata.md
    pages/quick_recall.md
+   pages/stream2snr.md
    pages/first_drivethru.md
    pages/contributions_questions.md
    pages/new_station.md

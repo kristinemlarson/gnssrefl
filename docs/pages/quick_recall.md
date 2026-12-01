@@ -14,9 +14,12 @@ those discussion links will likely go away in the not very distant future.
 * [gnssir code](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.gnssir_cl.html),
  [inputs](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.gnssir_input.html)
 
-
+* [invsnr code](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.invsnr_cl.html),
+[discussion](https://gnssrefl.readthedocs.io/en/latest/pages/README_invsnr.html),
+[input](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.invsnr_input.html)
 
 ## Important Helper Functions
+* [stream2snr](https://gnssrefl.readthedocs.io/en/latest/pages/stream2snr.html)
 
 * [extract_arcs code](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.extract_arcs.html),
 [discussion](https://gnssrefl.readthedocs.io/en/latest/pages/extract_arcs.html)
@@ -29,10 +32,6 @@ those discussion links will likely go away in the not very distant future.
 * [daily_avg code](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.daily_avg_cl.html),
 [discussion](https://gnssrefl.readthedocs.io/en/latest/pages/README_dailyavg.html)
 
-* [invsnr code](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.invsnr_cl.html),
-[discussion](https://gnssrefl.readthedocs.io/en/latest/pages/README_invsnr.html),
-[input](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.invsnr_input.html)
-
 * [refl_zones](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.refl_zones_cl.html)
 
 * [max_resolve_RH](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.max_resolve_RH_cl.html)
@@ -41,14 +40,14 @@ those discussion links will likely go away in the not very distant future.
 
 * [ymd](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.ymd.html), [ydoy](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.ydoy.html)
 
-* [installexe](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.installexe_cl.html) Installs executables for pip clone/pip install users. This is for Linux and MacOS users only.
+* [installexe](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.installexe_cl.html) Not needed for Dockers.
 
 ## Environmental Products
 
 * [snowdepth code](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.snowdepth_cl.html),
 [discussion](https://gnssrefl.readthedocs.io/en/latest/pages/README_snowdepth.html)
 
-* [tides (subdaily) code](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.subdaily_cl.html),
+* [subdaily code used for tides](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.subdaily_cl.html),
 [discussion](https://gnssrefl.readthedocs.io/en/latest/pages/README_subdaily.html)
 
 * [vwc code](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.vwc_cl.html),

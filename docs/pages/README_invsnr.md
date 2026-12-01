@@ -1,9 +1,16 @@
 # invsnr
 
+December 1, 2026 (KML)
+
+George Townsend has made major improvements to the invsnr code in terms of speed. I made
+some cosmetic changes to make it easier to use.
+
+---------------------------------------------------------------------------------------
+
 This is a utility for analyzing time-varying smooth surfaces with GNSS interferometric reflectometry.
 The method was first introduced by [Joakim Strandberg](https://github.com/Ydmir) and 
 his colleagues. This implementation of the method was written by 
-[David Purnell](https://purnelldj.github.io/). It reads the inputs from the <code>gnssrefl</code> package (SNR files). 
+[David Purnell](https://purnelldj.github.io/). 
 It analyzes L1, L2, and L5 signals and the GPS, Galileo, Glonass, and Beidou constellations.
 
 You might notice that the Lomb Scargle Periodogram (LSP) results displayed from this software are different 
@@ -11,18 +18,20 @@ than the <code>gnssir</code>. In some locations you might see relatively large o
 This code uses the LSP results as a starting solution - the quality control applied 
 is entirely different than what was used in <code>gnssir</code>. Since the point of this code is to estimate smoothly
 varying sea level, I don't think we need to make the LSP portion of it a clone of <code>gnssir</code>. 
+Some recent changes:
 
-November 15, 2026
+invsnr_input now stores the json analysis strategy files in $REFL_CODE/input/{ssss}/invsnr.
+It creates the directory if it does not exist.  You can set a strategy extension as in gnssir.
+We have made this separate directory so that you don't confuse your gnssir json with your invsnr
+json.
 
-Changes:
+other changes:
 
-knot_space is no longer an integer, so you can do 1.5, 2.5 etc.
+- knot_space (in hours) is no longer an integer, so you can do 1.5, 2.5 etc.
 
-to help people that wnat to generate longer time series, I have implemented a method
+- to help people that want to generate longer time series, I have implemented a method
 to do overlapping three day analyses.  When merging them, it throws out the first and third
-day and keeps the second.
-
-So, let's say you want sc02 2026 for days 1-7.
+day and keeps the second. So, let's say you want sc02 2026 for days 1-7.
 
 Set threedays to True (preferably in your json input), but if not in your command line.
 You don't want plots showing up every day and that used to be set as default to True. 
@@ -37,8 +46,11 @@ invsnr_merge sc02 2026
 
 The location will be printed to the screen.
 
-I did change the location of some outputs - so if you were a regular user of this code,
+I changed the location of some outputs - so if you were a regular user of this code,
 pay attention.
+
+the refraction corrections used in gnssir  are now included. You need to set 
+refr_model in your analysis json.
 
 =============================================================================================
 
@@ -48,7 +60,6 @@ Note:
 
 - You can specify the temporal sampling of the output.
 
-- a simple refraction correction (elevation angle bending) has been included
 
 ## Running the code
 
@@ -96,7 +107,7 @@ The code will attempt to use GPS, Galileo, and Glonass unless you tell it otherw
 [Optional inputs](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.invsnr_cl.html)
 
 
-*Output of the invsnr Code*
+*Output of the invsnr code*
 
 The code makes a first cut of LSP reflector height estimation. It also does
 a cubic spline fit and then the spline fit estimation. 

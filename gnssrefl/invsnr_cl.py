@@ -62,7 +62,7 @@ def invsnr(station: str, year: int, doy: int, signal: str, extension: str=None, 
            threedays: bool=False, doy3end: int=None):
     """
     You must have run invsnr_input before using this code. This is the wrapper code that does the 
-    invsnr modelling. Note: outfile_name and outfile_type are unnecessary. Consolidate them.
+    invsnr modeling. 
 
     In an earlier version of the code the pk2nlim was set to 4.  Later the definition of the metric was changed,
     and this made the default setting far too stringent. In short, no arcs were being found.  As of 2023/10/28 it
@@ -70,6 +70,12 @@ def invsnr(station: str, year: int, doy: int, signal: str, extension: str=None, 
     Note: it will not the same as gnssir as this code was written separately and for a different purpose.
 
     pktnlim is now known externally as peak2noise
+
+    2026 Dec 1: outputs are now saved to $REFL_CODE/Files/{ssss}/invsnr/{yyyy} 
+    Extensions also possible.
+
+
+    The json running this code should be stored in $REFL_CODE/input/{ssss}/invsnr 
     
     Examples
     --------
@@ -209,36 +215,30 @@ def invsnr(station: str, year: int, doy: int, signal: str, extension: str=None, 
     # environment variable for the file inputs
     xdir = os.environ['REFL_CODE']
 
-    # location of the analysis inputs, if it exists
-    jsondir  = xdir + '/input/'
-    # old
-    instructions1 =  jsondir + station + '/' + station + '.inv.json'
+    # location of the analysis inputs, 
+    jsondir  = xdir + '/input/' + station + '/invsnr/'
 
-    instructions2 =  jsondir + station + '.inv.json'
+    # default
+    instructions1 =  jsondir + station + '.inv.json'
+
     ext = extension
 
+    # if using an extension
     if ext is not None:
-        instructions2 =  jsondir + station + '/inv/' + station + '.' + ext + '.json'
-        instructions1 = 'None'
+        instructions1 =  jsondir + station + '.' + ext + '.json'
 
     if json_override is False:
         if os.path.isfile(instructions1):
             with open(instructions1) as f:
                 station_config = json.load(f)
             print('Instruction file found here : ', instructions1) 
-        elif os.path.isfile(instructions2):
-                with open(instructions2) as f:
-                    station_config = json.load(f)
-                print('Instruction file found : ', instructions2)
         else:
             print('Could not find the json. Looked here: ')
             print(instructions1)
-            print(instructions2)
             sys.exit()
     else:
         instructions2 = json_override
         if os.path.isfile(instructions2):
-            #print('using:', instructions2)
             with open(instructions2) as f:
                 station_config = json.load(f)
         else:
@@ -282,7 +282,7 @@ def invsnr(station: str, year: int, doy: int, signal: str, extension: str=None, 
 # set constellation.
     if constel is None:
         # added beidou 22feb09
-        satconsts=['E','G','R','C'] # the default is gps,glonass, and galileo
+        satconsts=['E','G','R','C'] # the default is now gps,glonass, and galileo + beidou
         #satconsts=['E', 'G', 'R'] # the default is gps, glonass, and galileo
     else: 
         satconsts=[constel]

@@ -47,18 +47,16 @@ def invsnr_input(station: str, h1: float=1, h2: float=8, e1: float=5, e2: float=
                  azim2: float = 360, lat: float = None, lon: float = None, height: float = None, 
                  peak2noise: float=3, knot_space=3.0, threedays=False, extension=None):
     """
-    Sets some of the analysis parameters for invnsr. Values are stored in a json in $REFL_CODE/input
-    Note: this code was written independently of gnssrefl. The Quality Control parametesr are thus quite 
-    different from how gnssrefl is done. The LSP RH retrievals are not - and should not - be the same.
+    Sets some of the analysis parameters for invnsr. Values are stored in a json.
+    Note: this code was written independently of gnssrefl. The results won't be the same as gnssir,
+    and the QC parameters are similar but not identical.
+
+    2026 DEC 1: json is now put in the $REFL_CODE/input/{ssss}/invsnr directory, where ssss is the station name
 
     Examples
     --------
     invsnr_input sc02 -h1 3 -h2 12 -e1 5 -e2 13 -azim1 40 -azim2 220
         general Friday Harbor inputs
-    invsnr_input at01 -h1 9 -h2 14 -e1 5 -e2 13 -azim1 20 -azim2 22
-        St Michael inputs 
-
-
 
     Parameters
     ----------
@@ -147,18 +145,17 @@ def invsnr_input(station: str, h1: float=1, h2: float=8, e1: float=5, e2: float=
         print('Exiting')
         sys.exit()
     xdir = os.environ['REFL_CODE']
-    outputdir  = xdir + '/input/'  + station + '/inv'
+    # this was inv for a short time. using invsnr to be consistent with invsnr code
+    outputdir  = xdir + '/input/'  + station + '/invsnr'
     if not os.path.isdir(outputdir):
         subprocess.call(['mkdir', '-p', outputdir])
-        print('made output directory')
     print('All json files created for invsnr are now stored in :', outputdir)
 # 
     station_config['precision'] = 0.005 # precision of RH in meters
 # 
     station_config['l2c_only'] = True
 
-    #outputfile = outputdir + '/' + station + '.inv.json'
-    # default name 
+    # keeping the "inv" middle modifier for default
     outputfile = outputdir + '/' + station + '.inv.json'
     if extension is not None:
         print('Using extension option')
