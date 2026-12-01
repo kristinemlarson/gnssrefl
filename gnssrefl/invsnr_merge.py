@@ -1,6 +1,7 @@
 import argparse
 import datetime
 
+import matplotlib.pyplot as matplt
 import numpy as np
 import os
 import sys
@@ -18,17 +19,17 @@ def parse_arguments():
     parser.add_argument("-extension", default=None, type=str, help="analysis strategy name")
     parser.add_argument("-doy1", default=None, type=int, help="optional minimum day of year")
     parser.add_argument("-doy2", default=None, type=int, help="optional maximum day of year")
-    parser.add_argument("-screen", default=None, type=str, help="stats")
+    parser.add_argument("-plt", default=None, type=str, help="plt to screen")
 
     args = parser.parse_args().__dict__
 
     # convert all expected boolean inputs from strings to booleans
-    boolean_args = ['screen']
+    boolean_args = ['plt']
     args = str2bool(args, boolean_args)
 
     return {key: value for key, value in args.items() if value is not None}
 
-def imerge(station: str, year: int, extension: str=None, doy1: int=None, doy2: int=None, screen: bool=False):
+def imerge(station: str, year: int, extension: str=None, doy1: int=None, doy2: int=None, plt: bool=False):
     """
     Parameters
     ----------
@@ -53,6 +54,19 @@ def imerge(station: str, year: int, extension: str=None, doy1: int=None, doy2: i
         doy2 = dec31
 
     mjd, rh,all_lines = read_invfile(station,year,extension, doy1,doy2,xdir)
+    if plt:
+        fig,ax = matplt.subplots(figsize=(10,6))
+        matplt.plot(sd.mjd_to_obstimes(mjd), all_lines[:,10],'-')
+        matplt.title('Quasi sea level: '+station)
+        matplt.ylabel('meters')
+        ax.grid()
+        fig.autofmt_xdate()
+        outplt = f'{xdir}{station}_{cyear}_{extension}.png'
+        print('plot goes to ', outplt)
+        matplt.savefig(outplt)
+
+        matplt.show()
+
 
 
 def read_invfile(station,year,extension, doy1, doy2,xdirout):
@@ -108,10 +122,15 @@ def read_invfile(station,year,extension, doy1, doy2,xdirout):
 
 
     # write to a file...in xdirout
+    H0, Hdate = sd.find_ortho_height(station,extension)
+    nr,nc = alll.shape
+    d = alll[:,6]
+    datum_rh = H0 - np.reshape(d, (nr,1))
+    alll = np.hstack((alll, datum_rh))
 
-    print('merged output goes to \n', outfile)
+    print('Merged output goes to \n', outfile)
     head = getheader(station)
-    fmt = '%4.0f %2.0f %2.0f %2.0f %2.0f %2.0f %8.3f %3.0f %13.6f %2.0f'
+    fmt = '%4.0f %2.0f %2.0f %2.0f %2.0f %2.0f %8.3f %3.0f %13.6f  %2.0f  %8.3f '
     # use this instead
     np.savetxt(outfile, alll, fmt=fmt, delimiter=' ', newline='\n',header=head, comments='%')
 
@@ -125,8 +144,8 @@ def getheader(station):
     xxx = str(datetime.datetime.now().strftime("%Y-%m-%d %H:%M"))
     line1 = ' Merged invsnr results for ' + station + ' calculated on {xxx} \n'
     line2 = ' gnssrefl, https://github.com/kristinemlarson \n'
-    line3 = ' YYYY  MM  DD  HH  MM  SS   RH(m) doy  MJD  Nretrievals\n'
-    line4 = '  (1) (2)  (3) (4) (5) (6)  (7)   (8)  (9)  (10) \n'
+    line3 = ' YYYY  MM  DD  HH  MM  SS    RH(m)  doy  MJD  Nval  Quasi-SL(m) \n'
+    line4 = '  (1) (2)  (3) (4) (5) (6)   (7)    (8)  (9)  (10)   (11)       \n'
 
 
 #   put all the lines together ....
