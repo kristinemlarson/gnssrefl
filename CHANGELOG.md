@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## 4.3.2
+
+various updates to invsnr
+
+allow two separate azimuth regions. azim1 and azim2 options in invsnr_input
+have been removed and replaced by azlist. These values are written to the json 
+analysis strategy file in the original variables used by David Purnell. 
+
 ## 4.3.1
 
 fixed BFG archive so that it is now supported by bkg-bfg

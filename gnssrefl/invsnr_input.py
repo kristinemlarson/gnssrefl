@@ -26,8 +26,7 @@ def parse_arguments():
     parser.add_argument("-e1", default=None, type=float, help="Lower limit elev. angle (deg), default 5")
     parser.add_argument("-e2", default=None, type=float, help="Upper limit elev. angle (deg), default 15")
 
-    parser.add_argument("-azim1", default=None, type=float, help="Lower limit azimuth angle (deg), default 0")
-    parser.add_argument("-azim2", default=None, type=float, help="Upper limit azimuth angle (deg), default 360")
+    parser.add_argument("-azlist", nargs="*", default=None, type=float, help="Azimuth angle limits (default 0-360), up to two regions allowed")
     parser.add_argument("-peak2noise", default=None, type=float, help="Peak2noise QC criterion")
 
     parser.add_argument("-lat", help="Latitude (degrees)", type=str, default=None)
@@ -43,8 +42,8 @@ def parse_arguments():
     return {key: value for key, value in args.items() if value is not None}
 
 
-def invsnr_input(station: str, h1: float=1, h2: float=8, e1: float=5, e2: float=15, azim1: float = 0,
-                 azim2: float = 360, lat: float = None, lon: float = None, height: float = None, 
+def invsnr_input(station: str, h1: float=1, h2: float=8, e1: float=5, e2: float=15, azlist: float =None,
+                 lat: float = None, lon: float = None, height: float = None, 
                  peak2noise: float=3, knot_space=3.0, threedays=False, extension=None):
     """
     Sets some of the analysis parameters for invnsr. Values are stored in a json.
@@ -70,10 +69,9 @@ def invsnr_input(station: str, h1: float=1, h2: float=8, e1: float=5, e2: float=
         Lower limit elev. angle (deg)
     e2 : float
         Upper limit elev. angle (deg)
-    azim1 : float 
-        Lower limit azimuth angle (deg)
-    azim2 : float 
-        Upper limit azimuth angle (deg)
+    azlist : float 
+        list of up to two azimuth angles regions (deg)
+        this replaces azim1 and azim2
     lat : float, optional
         Latitude (degrees)
     lon : float, optional
@@ -95,9 +93,9 @@ def invsnr_input(station: str, h1: float=1, h2: float=8, e1: float=5, e2: float=
 
 # rename the user inputs into variables
 #
-    # use old variable names
-    a1=azim1
-    a2=azim2
+    if azlist is None:
+        azlist = [0,360]
+
     NS = len(station)
     if (NS != 4):
         print('station name must be four characters long. Exiting.')
@@ -125,14 +123,21 @@ def invsnr_input(station: str, h1: float=1, h2: float=8, e1: float=5, e2: float=
         print('e1 must be less than e2.', e1, e2, ' Exiting.')
         sys.exit()
 
-    if a1 > a2:
-        print('a1 must be less than a2.', a1, a2, ' Exiting.')
-        sys.exit()
+    #if a1 > a2:
+    #    print('a1 must be less than a2.', a1, a2, ' Exiting.')
+    #    sys.exit()
 
     # make groupings of RH, ele, and azim limits
     station_config['rhlims'] = [h1, h2]
     station_config['elvlims'] = [e1, e2]
-    station_config['azilims'] = [a1, a2]
+    if len(azlist) == 2:
+        station_config['azilims'] = [azlist[0], azlist[1]]
+    elif len(azlist) == 4:
+        station_config['azilims'] = azlist 
+    else:
+        print('only two regions (4 azimuths) allowed')
+        sys.exit()
+
     station_config['knot_space'] = knot_space 
     station_config['threedays'] = threedays  
 

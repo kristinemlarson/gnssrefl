@@ -191,7 +191,6 @@ def invsnr(station: str, year: int, doy: int, signal: str, extension: str=None, 
 
     """
 
-    print('extension',extension)
     if len(station) != 4:
         print('Stations must be four characters long. Exiting.')
         sys.exit()
@@ -249,6 +248,9 @@ def invsnr(station: str, year: int, doy: int, signal: str, extension: str=None, 
 # save json inputs to variables
 # this is ridiculous - I should just send the dictionary!
     precision = station_config['precision']
+    if 'azilims' not in station_config:
+        print('Azimuth limit region not provided. Maybe rerun invsnr_input?')
+        sys.exit()
     azilims = station_config['azilims']
     elvlims = station_config['elvlims']
     rhlims = station_config['rhlims']
