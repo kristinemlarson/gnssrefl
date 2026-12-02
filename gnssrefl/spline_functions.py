@@ -374,7 +374,6 @@ def snr2arcs(station,snrdata, azilims, elvlims, rhlims, precision, year,doy,sign
         sys.exit()
 
     if len(azilims) == 4:
-        print('try to allow 4 azimuths')
         if azilims[0] < azilims[1]:
             tfilter = np.logical_or(np.logical_and(snrdata[:, 2] > azilims[0], snrdata[:, 2] < azilims[1]), 
                                      np.logical_and(snrdata[:, 2] > azilims[2], snrdata[:, 2] < azilims[3]))
@@ -385,9 +384,7 @@ def snr2arcs(station,snrdata, azilims, elvlims, rhlims, precision, year,doy,sign
            tfilter = np.logical_or(snrdata[:, 2] > azilims[0], snrdata[:, 2] < azilims[1])
 
     snrdata = snrdata[tfilter]
-    #print('Apply azimuth angle filter: ', azilims[0], azilims[1])
 
-    #print('Using Lomb Scargle precision of ', precision, ' m')
     # setting up arrays for the output of the LSP
     # changed this to 12 to accommodate frequency
     #rh_arr = np.empty((0, 11))

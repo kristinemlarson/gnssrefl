@@ -38,7 +38,6 @@ def parse_arguments():
     parser.add_argument("-no_dots", default=None, type=str, help="bool, no lomb scargle  results plotted")
     parser.add_argument("-delta_out", default=None, type=str, help="Output increment, in seconds (default is 300)")
     parser.add_argument("-refraction", default=None, type=str, help="bool, Set to False to turn off")
-    parser.add_argument("-json_override", default=None, type=str, help="bool, Override json file name")
     parser.add_argument("-lastday_seconds", default=None, type=int, help="this option currently does not work")
     parser.add_argument("-threedays", default=None, type=str, help="bool, use 3 days centered on input doy")
     parser.add_argument("-doy3end", default=None, type=int, help="threedays option only, allows multi-doy runs")
@@ -46,7 +45,7 @@ def parse_arguments():
     args = parser.parse_args().__dict__
 
     # convert all expected boolean inputs from strings to booleans
-    boolean_args = ['screenstats', 'snrfit', 'plt', 'lspfigs', 'snrfigs', 'risky', 'no_dots','refraction', 'json_override','threedays']
+    boolean_args = ['screenstats', 'snrfit', 'plt', 'lspfigs', 'snrfigs', 'risky', 'no_dots','refraction', 'threedays']
     args = str2bool(args, boolean_args)
 
     # only return a dictionary of arguments that were added from the user - all other defaults will be set in code below
@@ -58,7 +57,7 @@ def invsnr(station: str, year: int, doy: int, signal: str, extension: str=None, 
         doy_end: int = None, lspfigs: bool = False, snrfigs: bool = False, knot_space: float = 3, 
         rough_in: float = 0.1, risky: bool = False, snr: int = 66, 
         outfile_name: str = '', outlier_limit: float = 0.5, no_dots: bool = False, delta_out: int = 300, 
-           refraction: bool = True, json_override: bool = False, lastday_seconds: int=0, 
+           refraction: bool = True,  lastday_seconds: int=0, 
            threedays: bool=False, doy3end: int=None):
     """
     You must have run invsnr_input before using this code. This is the wrapper code that does the 
@@ -178,9 +177,6 @@ def invsnr(station: str, year: int, doy: int, signal: str, extension: str=None, 
         Default is 300
     refraction : bool, optional
         Default is True
-    json_override : bool, optional
-        Override json file name
-        Default is False
     lastday_seconds : int, optional
         last time point (seconds of the day)
         should really be read from the file - 
@@ -226,7 +222,7 @@ def invsnr(station: str, year: int, doy: int, signal: str, extension: str=None, 
     if ext is not None:
         instructions1 =  jsondir + station + '.' + ext + '.json'
 
-    if json_override is False:
+    if True:
         if os.path.isfile(instructions1):
             with open(instructions1) as f:
                 station_config = json.load(f)
@@ -235,21 +231,12 @@ def invsnr(station: str, year: int, doy: int, signal: str, extension: str=None, 
             print('Could not find the json. Looked here: ')
             print(instructions1)
             sys.exit()
-    else:
-        instructions2 = json_override
-        if os.path.isfile(instructions2):
-            with open(instructions2) as f:
-                station_config = json.load(f)
-        else:
-            print('Instruction file does not exist.', instructions2, ' Exiting.')
-            sys.exit()
-
 
 # save json inputs to variables
 # this is ridiculous - I should just send the dictionary!
     precision = station_config['precision']
     if 'azilims' not in station_config:
-        print('Azimuth limit region not provided. Maybe rerun invsnr_input?')
+        print('Azimuth limit region not provided. Maybe rerun invsnr_input? Or you can handedit the json.')
         sys.exit()
     azilims = station_config['azilims']
     elvlims = station_config['elvlims']
