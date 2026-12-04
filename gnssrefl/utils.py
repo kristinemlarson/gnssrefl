@@ -56,6 +56,7 @@ class FileTypes(str, Enum):
     apriori_rh_file = "apriori_rh_file"
     daily_avg_phase_results = "daily_avg_phase_results"
     make_json = "make_json"
+    invsnr_json = "invsnr_json"
     phase_file = "phase_file"
     volumetric_water_content = "volumetric_water_content"
     gnssir_result = "gnssir_result"
@@ -124,6 +125,7 @@ class FileManagement:
             files = {FileTypes.apriori_rh_file: self._get_apriori_rh_path(),
                      FileTypes.daily_avg_phase_results: self._get_daily_avg_phase_path(),
                      FileTypes.make_json: self._get_json_path(),
+                     FileTypes.invsnr_json: self._get_invsnr_json_path(),
                      FileTypes.volumetric_water_content: self._get_volumetric_water_content_path(),
                      FileTypes.tracks_file: self.get_tracks_file_path(),
                      FileTypes.vwc_tracks_file: self.get_vwc_tracks_file_path(),
@@ -309,6 +311,48 @@ class FileManagement:
         
         # Return new format path for writing
         return self._get_json_path(), 'new_format'
+
+    def _get_invsnr_json_path(self):
+        """
+        Generate invsnr JSON file path under input/{station}/invsnr/.
+
+        - No extension: input/{station}/invsnr/{station}.inv.json
+        - With extension: input/{station}/invsnr/{station}.{extension}.json
+        """
+        json_dir = self.xdir / "input" / self.station / "invsnr"
+        if self.extension:
+            return json_dir / f"{self.station}.{self.extension}.json"
+        return json_dir / f"{self.station}.inv.json"
+
+    def find_invsnr_json(self):
+        """
+        Find invsnr JSON file with backwards-compatible fallbacks.
+
+        Search order:
+        - No extension:
+          1. input/{station}/invsnr/{station}.inv.json (canonical invsnr_input path)
+          2. input/{station}/inv/{station}.inv.json (previous inv/ folder)
+          3. input/{station}/{station}.inv.json
+          4. input/{station}.inv.json
+        - With extension:
+          1. input/{station}/invsnr/{station}.{extension}.json
+          2. input/{station}/inv/{station}.{extension}.json
+          3. input/{station}/{station}.{extension}.json
+          4. input/{station}.{extension}.json
+
+        Returns: (Path, str) - (file_path, format_type)
+        """
+        filename = f"{self.station}.{self.extension}.json" if self.extension else f"{self.station}.inv.json"
+        candidates = [
+            (self.xdir / "input" / self.station / "invsnr" / filename, 'invsnr_dir'),
+            (self.xdir / "input" / self.station / "inv" / filename, 'legacy_inv_dir'),
+            (self.xdir / "input" / self.station / filename, 'station_dir'),
+            (self.xdir / "input" / filename, 'legacy_station'),
+        ]
+        for path, fmt in candidates:
+            if path.exists():
+                return path, fmt
+        return self._get_invsnr_json_path(), 'new_format'
 
     def _get_daily_avg_phase_path(self):
         """
@@ -667,6 +711,23 @@ def circular_distance_deg(a, b):
     """
     d = np.abs(a - b) % 360
     return np.minimum(d, 360 - d)
+
+
+def azimuth_in_regions(azimuth, azlist) -> bool:
+    """Return True if *azimuth* (deg) lies inside any [low, high] pair in *azlist*.
+
+    A pair whose lower bound exceeds its upper bound wraps through north
+    (e.g. ``[240, 80]`` matches ``azimuth >= 240`` or ``azimuth <= 80``).
+    """
+    az = float(azimuth)
+    for low, high in zip(azlist[0::2], azlist[1::2]):
+        low_f, high_f = float(low), float(high)
+        if low_f <= high_f:
+            if low_f <= az <= high_f:
+                return True
+        elif az >= low_f or az <= high_f:
+            return True
+    return False
 
 
 def pre_check_arc(meta, station_config):

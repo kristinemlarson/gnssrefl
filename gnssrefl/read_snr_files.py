@@ -285,3 +285,28 @@ def read_snr(obsfile, buffer_hours=0, screenstats=False, snr_source='auto'):
         r, c = f.shape
 
     return allGood, f, r, c
+
+
+def parse_snr_lines(lines, midnight=0.0):
+    """Yield ``(time, sat, elevation, azimuth, rate, signals)`` tuples from SNR text lines.
+
+    Comment lines (starting with ``%``) and malformed rows are skipped.
+    *midnight* is added to the seconds-of-day column (default ``0.0`` leaves
+    seconds-of-day unchanged).  *signals* is always a 6-element list of floats
+    in SNR file column order ``[S6, S1, S2, S5, S7, S8]``.
+    """
+    for line in lines:
+        stripped = line.lstrip()
+        if not stripped or stripped.startswith('%'):
+            continue
+        fields = stripped.split()
+        if len(fields) < 6:
+            continue
+        try:
+            numbers = [float(one) for one in fields[:11]]
+        except ValueError:
+            continue
+        if len(numbers) < 11:
+            numbers += [0.0] * (11 - len(numbers))
+        yield (midnight + numbers[3], int(numbers[0]), numbers[1], numbers[2],
+               numbers[4], numbers[5:11])
