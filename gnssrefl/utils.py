@@ -6,6 +6,11 @@ import subprocess
 import sys
 import warnings
 
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
+
 from enum import Enum
 from typing import get_type_hints
 from pathlib import Path
@@ -57,6 +62,7 @@ class FileTypes(str, Enum):
     daily_avg_phase_results = "daily_avg_phase_results"
     make_json = "make_json"
     invsnr_json = "invsnr_json"
+    invsnr_rt_dir = "invsnr_rt_dir"
     phase_file = "phase_file"
     volumetric_water_content = "volumetric_water_content"
     gnssir_result = "gnssir_result"
@@ -175,6 +181,8 @@ class FileManagement:
                 directory_path = self.get_individual_tracks_path()
             elif self.file_type == FileTypes.vwc_outputs:
                 directory_path = self._get_vwc_outputs_path()
+            elif self.file_type == FileTypes.invsnr_rt_dir:
+                directory_path = self._get_invsnr_rt_dir_path()
             else:
                 raise ValueError(f"File type {self.file_type} is not a directory type")
 
@@ -353,6 +361,18 @@ class FileManagement:
             if path.exists():
                 return path, fmt
         return self._get_invsnr_json_path(), 'new_format'
+
+    def _get_invsnr_rt_dir_path(self):
+        """
+        Generate invsnr_rt output directory path under Files/{station}/invsnr_rt/.
+
+        - No extension: Files/{station}/invsnr_rt/
+        - With extension: Files/{station}/invsnr_rt/{extension}/
+        """
+        base = self.xdir / "Files" / self.station / "invsnr_rt"
+        if self.extension:
+            return base / self.extension
+        return base
 
     def _get_daily_avg_phase_path(self):
         """
@@ -850,3 +870,59 @@ def get_sys():
                 if platform.processor() == 'arm':
                     os = 'mac-newchip'
             return os
+
+
+class ProcessLockError(RuntimeError):
+    """Raised when a non-blocking process lock is already held by another process."""
+
+    def __init__(self, path, holder_pid=None):
+        self.path = Path(path)
+        self.holder_pid = holder_pid
+        who = f' (PID {holder_pid})' if holder_pid else ''
+        super().__init__(f'already running{who}')
+
+
+class ProcessLock:
+    """Non-blocking advisory file lock to prevent duplicate live processes per station."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self._fh = None
+
+    def acquire(self):
+        if self._fh is not None:
+            return self
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fh = open(self.path, 'a+', encoding='utf-8')
+        try:
+            if fcntl is not None:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            fh.seek(0)
+            holder = fh.read().strip() or None
+            fh.close()
+            raise ProcessLockError(self.path, holder) from None
+        except Exception:
+            fh.close()
+            raise
+        fh.seek(0)
+        fh.truncate()
+        fh.write(f'{os.getpid()}\n')
+        fh.flush()
+        self._fh = fh
+        return self
+
+    def release(self):
+        if self._fh is not None:
+            try:
+                if fcntl is not None:
+                    fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
+            finally:
+                self._fh.close()
+                self._fh = None
+
+    def __enter__(self):
+        return self.acquire()
+
+    def __exit__(self, *exc):
+        self.release()

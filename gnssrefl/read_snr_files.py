@@ -5,7 +5,8 @@ import gzip
 import numpy as np
 import os
 
-from io import BytesIO
+from io import BytesIO, StringIO
+from pathlib import Path
 from gnssrefl.utils import FileManagement
 
 
@@ -310,3 +311,56 @@ def parse_snr_lines(lines, midnight=0.0):
             numbers += [0.0] * (11 - len(numbers))
         yield (midnight + numbers[3], int(numbers[0]), numbers[1], numbers[2],
                numbers[4], numbers[5:11])
+
+
+class SnrTailer:
+    """Tail a growing SNR file, reading only new complete lines."""
+
+    def __init__(self):
+        self.path = None
+        self.byte_offset = 0
+        self.lines_read = 0
+        self.finished = False
+
+    def read_new(self, path, is_final=False):
+        """Read and return any new complete lines from *path*."""
+        if path is None:
+            self.finished = bool(is_final)
+            return []
+        path = Path(path)
+        if path.suffix == '.gz':
+            with gzip.open(path, 'rt', encoding='utf-8', errors='replace') as source:
+                all_lines = source.readlines()
+            new_lines = all_lines[self.lines_read:]
+            self.lines_read = len(all_lines)
+            self.path = path
+            self.finished = True
+            return new_lines
+
+        if self.path is not None and path != self.path:
+            self.byte_offset = 0
+            self.lines_read = 0
+        self.path = path
+        try:
+            with open(path, 'rb') as source:
+                source.seek(0, os.SEEK_END)
+                size = source.tell()
+                if size < self.byte_offset:
+                    self.byte_offset = 0
+                    self.lines_read = 0
+                source.seek(self.byte_offset)
+                raw = source.read()
+        except FileNotFoundError:
+            # Handle the brief window at midnight where stream2snr unlinks .rt after gzipping .rt.gz
+            self.finished = bool(is_final)
+            return []
+        raw = _complete_lines(path, raw)
+        self.byte_offset += len(raw)
+        new_lines = StringIO(raw.decode('utf-8', errors='replace')).readlines() if raw else []
+        self.lines_read += len(new_lines)
+        self.finished = bool(is_final) or path.suffix != '.rt'
+        return new_lines
+
+    def read_rows(self, path, midnight=0.0, is_final=False):
+        """Convenience wrapper yielding parsed SNR tuples for new lines in *path*."""
+        return list(parse_snr_lines(self.read_new(path, is_final=is_final), midnight=midnight))
