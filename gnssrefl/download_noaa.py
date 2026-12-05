@@ -421,6 +421,7 @@ def download_qld(station,year,plt):
     plt : bool
         whether you want a plot to the screen
     """
+#    https://www.data.qld.gov.au/dataset/coastal-data-system-near-real-time-storm-tide-data/resource/7afe7233-fae0-4024-bc98-3a72f05675bd
     # unfortunately hardwired for 2022 now, so it does not work for other years ...
     #https://www.qld.gov.au/environment/coasts-waterways/beach/storm/storm-sites
     # last seven days
@@ -433,6 +434,7 @@ def download_qld(station,year,plt):
         url2 = 'download/h071004a_' + str(year) + '_' + station + '_10min.csv'
         tmpfile = station + '_' + str(year) + '_10min.csv'
         wget.download(url+url2, tmpfile)
+        print(url+url2)
 
     xdir = os.environ['REFL_CODE']
     outdir = xdir  + '/Files/'

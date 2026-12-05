@@ -99,6 +99,7 @@ def read_invfile(station,year,extension, doy1, doy2,xdirout):
     alll = []
 
     first = True
+    nfiles = 0
     for doy in range(doy1, doy2+1):
         cdoy = '{:03d}'.format(doy)
         ifilename = xdir + cdoy + '.txt'
@@ -119,6 +120,11 @@ def read_invfile(station,year,extension, doy1, doy2,xdirout):
 
             allrh = np.hstack((allrh,rh))
             allmjd = np.hstack((allmjd,mjd))
+            nfiles = nfiles + 1
+
+    if (nfiles == 0):
+        print('No result files were found. Exiting')
+        sys.exit()
 
 
     # write to a file...in xdirout
