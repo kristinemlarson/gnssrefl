@@ -61,6 +61,8 @@
 
 ## Tides 
 
+* [Spring Bay, Tasmania, Australia (Real-time)](../use_cases/use_spby.md)
+
 * [Friday Harbor, Washington USA](https://gnssrefl.readthedocs.io/en/latest/use_cases/use_sc02.html)
 
 * [St Michael, Alaska USA](https://gnssrefl.readthedocs.io/en/latest/use_cases/use_at01.html)

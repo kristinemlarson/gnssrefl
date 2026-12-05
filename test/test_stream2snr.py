@@ -1,7 +1,9 @@
 import datetime
 import gzip
 import json
+import os
 import queue
+import threading
 from types import SimpleNamespace
 
 import numpy as np
@@ -594,3 +596,67 @@ def test_arcs_from_an_rt_file_say_so(refl_code):
     # as it is when the station's json file (gnssir_input -snr_source) asks for it
     arcs = extract_arcs_from_station('abcd', 2026, 100, freq=1, buffer_hours=0, station_config={'snr_source': 'rt'})
     assert [meta['snr_source'] for meta, _ in arcs] == ['rt']
+
+
+def test_stream_lock_blocks_duplicate_station_and_allows_other(refl_code, caplog):
+    first = new_stream()
+    second = new_stream()
+    other = s2s.Stream('efgh', 'caster.example', 'EFGH00XXX0', -45.0, 170.0, 10.0,
+                       SimpleNamespace(orbit=FakeOrbit()), LEAP)
+
+    first.acquire_lock()
+    try:
+        with pytest.raises(s2s.ProcessLockError) as exc:
+            second.acquire_lock()
+        assert str(os.getpid()) in str(exc.value)
+
+        # run() exits immediately with refusal log when station is already locked
+        with caplog.at_level('ERROR', logger='gnssrefl.stream2snr'):
+            second.run(threading.Event())
+        assert any('abcd: stream2snr is already running' in rec.message and 'this station is stopped' in rec.message
+                   for rec in caplog.records)
+
+        # A different station is not blocked
+        other.acquire_lock()
+        other.release_lock()
+    finally:
+        first.release_lock()
+
+    # After release, the station lock can be acquired again
+    second.acquire_lock()
+    second.release_lock()
+
+
+def test_stream_retries_on_404_and_stops_on_401(refl_code, monkeypatch, caplog):
+    stop = threading.Event()
+    outcomes = [404, 200, 401]
+    attempts = []
+
+    class FakeClient:
+        def __init__(self, timeout=60, retries=2):
+            self.status = {}
+
+        def run(self, *, output, stopevent, **kwargs):
+            code = outcomes.pop(0)
+            attempts.append(code)
+            self.status = {'code': code}
+            if code == 200:
+                output.put((b'raw', ('G', 0, {})))
+            stopevent.set()
+
+        def drop(self):
+            pass
+
+    monkeypatch.setattr(s2s, 'NTRIPClient', FakeClient)
+    monkeypatch.setattr(s2s, 'RECONNECT_MIN_SEC', 0.01)
+    monkeypatch.setattr(s2s, 'RECONNECT_MAX_SEC', 0.02)
+    monkeypatch.setattr(s2s, 'parse_msm_message', lambda parsed: None)
+
+    st = new_stream()
+    with caplog.at_level('WARNING', logger='gnssrefl.stream2snr'):
+        st.run(stop)
+
+    # 404 retried -> 200 connected & delivered data -> 401 stopped permanently
+    assert attempts == [404, 200, 401]
+    assert any('answered 404' in rec.message and 'reconnecting' in rec.message for rec in caplog.records)
+    assert any('answered 401' in rec.message and 'this station is stopped' in rec.message for rec in caplog.records)

@@ -24,6 +24,7 @@ using a locally installed python version, python version 3.10 is required.
    pages/mydata.md
    pages/quick_recall.md
    pages/stream2snr.md
+   Real Time Water Levels <pages/invsnr_rt.md>
    pages/first_drivethru.md
    pages/contributions_questions.md
    pages/new_station.md

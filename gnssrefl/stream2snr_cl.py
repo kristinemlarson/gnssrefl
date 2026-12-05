@@ -66,20 +66,36 @@ def main(argv=None):
                 sys.exit(f"No coordinates for {config['station']}: add lat, lon and ht to {path}")
         streams.append(s2s.Stream(keeper=keeper, leap=leap, **config))
 
+    active = []
+    for stream in streams:
+        try:
+            stream.acquire_lock()
+        except s2s.ProcessLockError as err:
+            logging.error('%s: stream2snr is %s; this station is stopped', stream.station, err)
+        else:
+            active.append(stream)
+    if not active:
+        sys.exit('Every station is already being streamed by another stream2snr process')
+    streams = active
+
     stop = threading.Event()
     for signum in (signal.SIGINT, signal.SIGTERM):
         signal.signal(signum, lambda *_: stop.set())
     keeper.start()
     threads = [threading.Thread(target=stream.run, args=(stop,), name=stream.station) for stream in streams]
-    for thread in threads:
-        thread.start()
-    # a stream ends by itself only when its caster refuses it
-    while not stop.wait(1.0) and any(thread.is_alive() for thread in threads):
-        pass
-    refused = not stop.is_set()
-    keeper.stop()
-    for thread in threads:
-        thread.join()
+    try:
+        for thread in threads:
+            thread.start()
+        # a stream ends by itself only when its caster refuses it
+        while not stop.wait(1.0) and any(thread.is_alive() for thread in threads):
+            pass
+        refused = not stop.is_set()
+    finally:
+        keeper.stop()
+        for thread in threads:
+            thread.join()
+        for stream in streams:
+            stream.release_lock()
     if refused:
         sys.exit('Every station was refused by its caster')
 

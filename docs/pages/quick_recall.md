@@ -18,6 +18,9 @@ those discussion links will likely go away in the not very distant future.
 [discussion](https://gnssrefl.readthedocs.io/en/latest/pages/README_invsnr.html),
 [input](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.invsnr_input.html)
 
+* [invsnr_rt code](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.invsnr_rt.html),
+[discussion](https://gnssrefl.readthedocs.io/en/latest/pages/invsnr_rt.html)
+
 ## Important Helper Functions
 * [stream2snr](https://gnssrefl.readthedocs.io/en/latest/pages/stream2snr.html)
 
@@ -35,6 +38,9 @@ those discussion links will likely go away in the not very distant future.
 * [refl_zones](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.refl_zones_cl.html)
 
 * [max_resolve_RH](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.max_resolve_RH_cl.html)
+
+* [auto_mask code](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.auto_mask.html),
+[discussion](https://gnssrefl.readthedocs.io/en/latest/pages/auto_mask.html)
 
 * [quickplt](https://gnssrefl.readthedocs.io/en/latest/api/gnssrefl.quickplt.html)
 
