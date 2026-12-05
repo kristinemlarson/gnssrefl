@@ -1164,20 +1164,20 @@ def invsnr_rt(station: str, start: str = None, end: str = None, bootstrap: int =
         auto_mask_ctl = None
         provisional = False
         if need_mask:
-            discovered = am.discover_mask_from_disk(station, ndays=mask_days, end_day=end_day, snr_type=snr,
-                                                    base_config=config, extension=extension)
+            discovered = am.discover_mask(station, ndays=mask_days, end_day=end_day, snr_type=snr,
+                                          base_config=config, extension=extension)
             if discovered is not None:
-                config = discovered
+                config = am.write_mask_config(station, discovered, extension=extension) if config is None else {**config, **discovered}
                 print(f'invsnr_rt {station}: auto_mask {am.format_mask_summary(config)}')
             else:
-                if config is None:
-                    config = {'station': station, 'rhlims': [0.5, 25.0], 'elvlims': [5, 25], 'azilims': [0, 360]}
+                fresh = config is None
+                config = config or {'station': station, 'rhlims': [0.5, 25.0], 'elvlims': [5, 25], 'azilims': [0, 360]}
                 provisional = True
                 pressure, temperature = refraction_parameters(station, config) if 'lat' in config else (1013.25, 15.0)
                 l2c, l5 = g.l2c_l5_list(feed_start.year, feed_start.timetuple().tm_yday)
                 auto_mask_ctl = AutoMaskController(station, config, pressure, temperature,
                                                    {int(x) for x in l2c}, {int(x) for x in l5},
-                                                   write_config=True, extension=extension)
+                                                   write_config=fresh, extension=extension)
                 print(f'invsnr_rt {station}: no prior SNR days on disk; running provisional Day 1 and auto-masking at 24 h and 7 d')
 
         estimator = Estimator.for_station(station, feed_start.year, feed_start.timetuple().tm_yday,

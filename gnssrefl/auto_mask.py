@@ -672,18 +672,6 @@ def discover_mask(station: str, ndays: int = 7, end_day: datetime.date | None = 
     return result
 
 
-def discover_mask_from_disk(station: str, ndays: int = 7, end_day: datetime.date | None = None,
-                            snr_type: int = 66, base_config: dict | None = None,
-                            extension: str | None = None) -> dict | None:
-    """Scan up to ``ndays`` SNR files on disk, fit (rhlims, elvlims, azilims), and write ``<station>.inv.json``."""
-    result = discover_mask(station, ndays=ndays, end_day=end_day, snr_type=snr_type,
-                           base_config=base_config, extension=extension)
-    if result is None:
-        return None
-    end_date = datetime.date.fromisoformat(result['auto_mask']['to'])
-    return write_mask_config(station, result, base_config=base_config, end_day=end_date, extension=extension)
-
-
 # -- standalone read-only CLI --------------------------------------------------
 
 def format_cli_report(station: str, result: dict) -> str:

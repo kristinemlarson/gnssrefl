@@ -21,7 +21,7 @@ If a station has no station json yet, or its azimuth limits are still the defaul
 * **On-disk discovery (default):** scans up to 7 recent SNR days on disk
 * **Cold start:** If there are no existing snrfiles on disk, `invsnr_rt` starts in provisional mode and refines the mask at 24 hours, 48 hours, and 7 days.
 
-Using this option will update the station json `$REFL_CODE/input/<station>/invsnr/<station>.inv.json`.
+If no station json exists, the discovered limits are written to `$REFL_CODE/input/<station>/invsnr/<station>.inv.json`; an existing json is never modified.
 
 For more on auto mask discovery, see [`auto_mask`](auto_mask.md). 
 

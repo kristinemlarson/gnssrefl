@@ -23,6 +23,6 @@ auto_mask spby -json                    # print the discovered mask as JSON
 
 ## Use with `invsnr_rt`
 
-When [`invsnr_rt`](invsnr_rt.md) is started for a station with no `invsnr` JSON (or default `[0, 360]` azimuths), it runs `auto_mask` automatically and writes the discovered limits to `$REFL_CODE/input/<station>/invsnr/<station>.inv.json`. If prior SNR files exist on disk it scans up to 7 recent days before starting; on a cold start with no prior files it runs provisionally and refines the mask in-stream at 24 hours, 48 hours, and 7 days.
+When [`invsnr_rt`](invsnr_rt.md) is started for a station with no `invsnr` JSON (or default `[0, 360]` azimuths), it runs `auto_mask` automatically. If no JSON exists, the discovered limits are written to `$REFL_CODE/input/<station>/invsnr/<station>.inv.json`; an existing JSON is never modified. If prior SNR files exist on disk it scans up to 7 recent days before starting; on a cold start with no prior files it runs provisionally and refines the mask in-stream at 24 hours, 48 hours, and 7 days.
 
 Pass `-auto_mask false` to `invsnr_rt` to require an existing manual config, `-auto_mask N` to scan `N` days, or `-auto_mask_to YYYY-MM-DD` to set the inclusive end date of the on-disk search.

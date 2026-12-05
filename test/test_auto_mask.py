@@ -340,7 +340,7 @@ def test_fit_mask_static_fallback_for_microtidal_site():
     assert res['rhlims'][0] < 5.5 < res['rhlims'][1]
 
 
-def test_discover_mask_from_disk_writes_inv_json(tmp_path, monkeypatch):
+def test_write_mask_config_writes_inv_json(tmp_path, monkeypatch):
     monkeypatch.setenv('REFL_CODE', str(tmp_path))
     st_dir = tmp_path / 'input' / 'abcd'
     st_dir.mkdir(parents=True)
@@ -366,7 +366,7 @@ def test_discover_mask_from_disk_writes_inv_json(tmp_path, monkeypatch):
         )
         (snr_dir / f'abcd{day:%j}0.25.snr66').write_text(text)
 
-    cfg = am.discover_mask_from_disk('abcd', ndays=2, end_day=datetime.date(2025, 6, 2), snr_type=66)
+    cfg = am.write_mask_config('abcd', am.discover_mask('abcd', ndays=2, end_day=datetime.date(2025, 6, 2), snr_type=66))
     assert cfg is not None
     assert cfg['lat'] == pytest.approx(-42.5)
     assert cfg['lon'] == pytest.approx(147.9)
