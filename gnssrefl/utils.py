@@ -6,6 +6,11 @@ import subprocess
 import sys
 import warnings
 
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
+
 from enum import Enum
 from typing import get_type_hints
 from pathlib import Path
@@ -56,6 +61,8 @@ class FileTypes(str, Enum):
     apriori_rh_file = "apriori_rh_file"
     daily_avg_phase_results = "daily_avg_phase_results"
     make_json = "make_json"
+    invsnr_json = "invsnr_json"
+    invsnr_rt_dir = "invsnr_rt_dir"
     phase_file = "phase_file"
     volumetric_water_content = "volumetric_water_content"
     gnssir_result = "gnssir_result"
@@ -124,6 +131,7 @@ class FileManagement:
             files = {FileTypes.apriori_rh_file: self._get_apriori_rh_path(),
                      FileTypes.daily_avg_phase_results: self._get_daily_avg_phase_path(),
                      FileTypes.make_json: self._get_json_path(),
+                     FileTypes.invsnr_json: self._get_invsnr_json_path(),
                      FileTypes.volumetric_water_content: self._get_volumetric_water_content_path(),
                      FileTypes.tracks_file: self.get_tracks_file_path(),
                      FileTypes.vwc_tracks_file: self.get_vwc_tracks_file_path(),
@@ -173,6 +181,8 @@ class FileManagement:
                 directory_path = self.get_individual_tracks_path()
             elif self.file_type == FileTypes.vwc_outputs:
                 directory_path = self._get_vwc_outputs_path()
+            elif self.file_type == FileTypes.invsnr_rt_dir:
+                directory_path = self._get_invsnr_rt_dir_path()
             else:
                 raise ValueError(f"File type {self.file_type} is not a directory type")
 
@@ -309,6 +319,60 @@ class FileManagement:
         
         # Return new format path for writing
         return self._get_json_path(), 'new_format'
+
+    def _get_invsnr_json_path(self):
+        """
+        Generate invsnr JSON file path under input/{station}/invsnr/.
+
+        - No extension: input/{station}/invsnr/{station}.inv.json
+        - With extension: input/{station}/invsnr/{station}.{extension}.json
+        """
+        json_dir = self.xdir / "input" / self.station / "invsnr"
+        if self.extension:
+            return json_dir / f"{self.station}.{self.extension}.json"
+        return json_dir / f"{self.station}.inv.json"
+
+    def find_invsnr_json(self):
+        """
+        Find invsnr JSON file with backwards-compatible fallbacks.
+
+        Search order:
+        - No extension:
+          1. input/{station}/invsnr/{station}.inv.json (canonical invsnr_input path)
+          2. input/{station}/inv/{station}.inv.json (previous inv/ folder)
+          3. input/{station}/{station}.inv.json
+          4. input/{station}.inv.json
+        - With extension:
+          1. input/{station}/invsnr/{station}.{extension}.json
+          2. input/{station}/inv/{station}.{extension}.json
+          3. input/{station}/{station}.{extension}.json
+          4. input/{station}.{extension}.json
+
+        Returns: (Path, str) - (file_path, format_type)
+        """
+        filename = f"{self.station}.{self.extension}.json" if self.extension else f"{self.station}.inv.json"
+        candidates = [
+            (self.xdir / "input" / self.station / "invsnr" / filename, 'invsnr_dir'),
+            (self.xdir / "input" / self.station / "inv" / filename, 'legacy_inv_dir'),
+            (self.xdir / "input" / self.station / filename, 'station_dir'),
+            (self.xdir / "input" / filename, 'legacy_station'),
+        ]
+        for path, fmt in candidates:
+            if path.exists():
+                return path, fmt
+        return self._get_invsnr_json_path(), 'new_format'
+
+    def _get_invsnr_rt_dir_path(self):
+        """
+        Generate invsnr_rt output directory path under Files/{station}/invsnr_rt/.
+
+        - No extension: Files/{station}/invsnr_rt/
+        - With extension: Files/{station}/invsnr_rt/{extension}/
+        """
+        base = self.xdir / "Files" / self.station / "invsnr_rt"
+        if self.extension:
+            return base / self.extension
+        return base
 
     def _get_daily_avg_phase_path(self):
         """
@@ -669,6 +733,23 @@ def circular_distance_deg(a, b):
     return np.minimum(d, 360 - d)
 
 
+def azimuth_in_regions(azimuth, azlist) -> bool:
+    """Return True if *azimuth* (deg) lies inside any [low, high] pair in *azlist*.
+
+    A pair whose lower bound exceeds its upper bound wraps through north
+    (e.g. ``[240, 80]`` matches ``azimuth >= 240`` or ``azimuth <= 80``).
+    """
+    az = float(azimuth)
+    for low, high in zip(azlist[0::2], azlist[1::2]):
+        low_f, high_f = float(low), float(high)
+        if low_f <= high_f:
+            if low_f <= az <= high_f:
+                return True
+        elif az >= low_f or az <= high_f:
+            return True
+    return False
+
+
 def pre_check_arc(meta, station_config):
     """Quick QC check using arc metadata only. Returns (passed, fail_reason).
 
@@ -789,3 +870,59 @@ def get_sys():
                 if platform.processor() == 'arm':
                     os = 'mac-newchip'
             return os
+
+
+class ProcessLockError(RuntimeError):
+    """Raised when a non-blocking process lock is already held by another process."""
+
+    def __init__(self, path, holder_pid=None):
+        self.path = Path(path)
+        self.holder_pid = holder_pid
+        who = f' (PID {holder_pid})' if holder_pid else ''
+        super().__init__(f'already running{who}')
+
+
+class ProcessLock:
+    """Non-blocking advisory file lock to prevent duplicate live processes per station."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self._fh = None
+
+    def acquire(self):
+        if self._fh is not None:
+            return self
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fh = open(self.path, 'a+', encoding='utf-8')
+        try:
+            if fcntl is not None:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            fh.seek(0)
+            holder = fh.read().strip() or None
+            fh.close()
+            raise ProcessLockError(self.path, holder) from None
+        except Exception:
+            fh.close()
+            raise
+        fh.seek(0)
+        fh.truncate()
+        fh.write(f'{os.getpid()}\n')
+        fh.flush()
+        self._fh = fh
+        return self
+
+    def release(self):
+        if self._fh is not None:
+            try:
+                if fcntl is not None:
+                    fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
+            finally:
+                self._fh.close()
+                self._fh = None
+
+    def __enter__(self):
+        return self.acquire()
+
+    def __exit__(self, *exc):
+        self.release()

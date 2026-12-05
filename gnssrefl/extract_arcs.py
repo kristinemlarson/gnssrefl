@@ -15,6 +15,7 @@ import contextlib
 import glob
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -31,7 +32,7 @@ from tqdm import tqdm
 
 import gnssrefl.gps as g
 from gnssrefl.read_snr_files import is_realtime_snr, read_snr
-from gnssrefl.utils import circular_mean_deg, circular_distance_deg, FileManagement
+from gnssrefl.utils import azimuth_in_regions, circular_mean_deg, circular_distance_deg, FileManagement
 from gnssrefl.gnss_frequencies import (
     BEIDOU_GEO_SATS,
     all_frequencies,
@@ -39,6 +40,7 @@ from gnssrefl.gnss_frequencies import (
     get_glonass_channel,
     get_scale_factor,
     get_snr_column,
+    get_wavelength,
 )
 from gnssrefl.tracks import active_epoch_days, attach_legacy_apriori, attach_track_id, build_lookup_index, lookup_arc
 
@@ -981,21 +983,15 @@ def check_azimuth_compliance(az_min_ele: float, azlist: List[float]) -> bool:
     az_min_ele : float
         Azimuth angle (degrees) at the lowest elevation point of the arc
     azlist : list of float
-        Azimuth regions as pairs [az1_start, az1_end, az2_start, az2_end, ...]
-        e.g., [0, 90, 180, 270] means 0-90 and 180-270 degrees
+        Azimuth regions as pairs [az1_start, az1_end, az2_start, az2_end, ...].
+        Pairs with start > end wrap through north (e.g., [240, 80]).
 
     Returns
     -------
     bool
         True if azimuth is within any of the allowed regions
     """
-    N = int(len(azlist) / 2)
-    for a in range(N):
-        azim1 = azlist[2 * a]
-        azim2 = azlist[2 * a + 1]
-        if (az_min_ele >= azim1) and (az_min_ele <= azim2):
-            return True
-    return False
+    return azimuth_in_regions(az_min_ele, azlist)
 
 
 def _detect_arc_boundaries(
@@ -1130,6 +1126,17 @@ def remove_dc_component(
 
 
 
+def edot_factor_sec(ele_deg: np.ndarray, seconds: np.ndarray) -> float:
+    """Mean ``tan(e) / (de/dt)`` in seconds for an arc (rate-correction lever arm)."""
+    ele_rad = np.radians(ele_deg)
+    dt = seconds - np.mean(seconds)
+    denom = float(np.dot(dt, dt))
+    if denom <= 0.0:
+        return 0.0
+    slope = float(np.dot(dt, ele_rad - np.mean(ele_rad))) / denom
+    return float(np.mean(np.tan(ele_rad)) / slope) if abs(slope) > 1e-8 else 0.0
+
+
 def _compute_arc_metadata(
     ele: np.ndarray,
     azi: np.ndarray,
@@ -1183,19 +1190,8 @@ def _compute_arc_metadata(
     ie = np.argmin(ele)
     az_min_ele = azi[ie]
 
-    # Compute edot factor (from window_new lines 975-987)
-    # edot in radians/sec — direct linear regression (replaces np.polyfit degree 1)
-    ele_rad = ele * (np.pi / 180)
-    n = len(seconds)
-    sx = seconds.sum()
-    sy = ele_rad.sum()
-    avgEdot_fit = (n * (seconds * ele_rad).sum() - sx * sy) / (n * (seconds * seconds).sum() - sx * sx)
-
-    # Average tan(elev)
-    cunit = np.tan(ele_rad).mean()
-
     # edot factor: tan(e)/edot in units of 1/(radians/hour)
-    edot_factor = cunit / (avgEdot_fit * 3600) if avgEdot_fit != 0 else 0.0
+    edot_factor = edot_factor_sec(ele, seconds) / 3600.0
 
     # Scale factor (wavelength/2)
     if cf is None:
@@ -1405,3 +1401,295 @@ def load_gnssir_results_from_tracks(tracks_json):
                 'track_epoch': track_epoch,
             })
     return pd.DataFrame(rows, columns=columns)
+
+
+class ArcPass:
+    """One rising or setting satellite pass."""
+
+    def __init__(self, sat: int, rising: bool, azimuth: float):
+        self.sat = int(sat)
+        self.rising = bool(rising)
+        self.azimuth = float(azimuth)
+        self.time: List[float] = []
+        self.elevation: List[float] = []
+        self.azimuths: List[float] = []
+        self.volts: List[List[float]] = []
+
+    def state(self) -> Dict[str, Any]:
+        return {
+            'sat': self.sat,
+            'rising': self.rising,
+            'azimuth': self.azimuth,
+            'time': self.time,
+            'elevation': self.elevation,
+            'azimuths': self.azimuths,
+            'volts': self.volts,
+        }
+
+    @classmethod
+    def restore(cls, state: Dict[str, Any]) -> 'ArcPass':
+        sat = state['sat'] if 'sat' in state else state['satellite']
+        one = cls(sat, state['rising'], state['azimuth'])
+        one.time = list(state['time'])
+        one.elevation = list(state['elevation'])
+        one.azimuths = list(state.get('azimuths') or [one.azimuth] * len(one.time))
+        one.volts = list(state['volts'])
+        return one
+
+    def to_arcs(
+        self,
+        live: 'LiveArcs',
+        *,
+        elvlims: Optional[Tuple[float, float]] = None,
+        polyV: int = 4,
+        min_pts: int = MIN_ARC_POINTS,
+        min_span_deg: float = 0.0,
+        detrend: bool = True,
+        dbhz: bool = False,
+        midnight: float = 0.0,
+    ) -> List[Tuple[Dict[str, Any], Dict[str, np.ndarray]]]:
+        """Convert this closed pass into standard ``extract_arcs()`` ``(metadata, data)`` tuples."""
+        if len(self.time) < min_pts:
+            return []
+        e1, e2 = live.elvlims if elvlims is None else (float(elvlims[0]), float(elvlims[1]))
+        ts = np.asarray(self.time, dtype=float)
+        ele = np.asarray(self.elevation, dtype=float)
+        azi = np.asarray(self.azimuths, dtype=float)
+        volts = np.asarray(self.volts, dtype=float)
+        if np.ptp(ele) < min_span_deg:
+            return []
+
+        arcs = []
+        for slot, column in enumerate(SNR_COLUMNS):
+            freq = live.frequency(column, self.sat)
+            if freq is None:
+                continue
+            seen = volts[:, slot] > 0.0
+            if int(seen.sum()) < min_pts or float(np.ptp(ele[seen])) < min_span_deg:
+                continue
+            el_f = ele[seen]
+            az_f = azi[seen]
+            sec_f = ts[seen] - midnight
+            v_f = volts[seen, slot]
+            cf = get_scale_factor(freq, self.sat)
+            meta = _compute_arc_metadata(el_f, az_f, sec_f, self.sat, freq, 1, e1, e2, cf=cf)
+            snr_in = 20.0 * np.log10(v_f) if dbhz else v_f
+            snr_out = remove_dc_component(el_f, snr_in, polyV, dbhz=True, pele=[e1, e2]) if detrend else snr_in.copy()
+            edot = np.gradient(el_f, sec_f) if len(el_f) >= 2 and np.all(np.diff(sec_f) > 0) else np.zeros_like(el_f)
+            arcs.append((meta, {
+                'ele': el_f,
+                'azi': az_f,
+                'snr': snr_out,
+                'seconds': sec_f,
+                'edot': edot,
+            }))
+        return arcs
+
+
+class LiveArcs:
+    """Maintain active and completed satellite arcs as observations arrive."""
+
+    def __init__(
+        self,
+        elvlims=(5.0, 25.0),
+        azilims=(0.0, 360.0),
+        *,
+        decimate_sec: float = 0.0,
+        refraction_fn=None,
+        l2c_sats=None,
+        l5_sats=None,
+        exclude_satellites=None,
+        include_geo: bool = False,
+        gap_time: float = GAP_TIME_LIMIT,
+        min_pts: int = MIN_ARC_POINTS,
+    ):
+        self.elvlims = [float(elvlims[0]), float(elvlims[1])]
+        self.azilims = [float(one) for one in azilims]
+        self.decimate_sec = float(decimate_sec)
+        self.refraction_fn = refraction_fn
+        self.l2c_sats = l2c_sats
+        self.l5_sats = l5_sats
+        self.exclude_satellites = get_excluded_satellites({
+            'exclude_satellites': exclude_satellites,
+            'include_geo': include_geo,
+        })
+        self.gap_time = float(gap_time)
+        self.min_pts = int(min_pts)
+
+        self.passes: Dict[int, ArcPass] = {}
+        self._last: Dict[int, Tuple[float, float]] = {}
+        self._frequency: Dict[Tuple[int, int], Optional[int]] = {}
+        self._wavenumber: Dict[Tuple[int, int], float] = {}
+        self.rows = 0
+        self.rows_used = 0
+        self.rows_decimated = 0
+        self.last_decimated = False
+        self._kept_epoch = float('-inf')
+        self._last_raw_epoch: Optional[float] = None
+        self.dt_obs = 30.0
+
+    def set_l2c_l5(self, l2c_sats, l5_sats) -> None:
+        """Update GPS L2C/L5 satellite sets (e.g. on UTC day rollover)."""
+        if l2c_sats != self.l2c_sats or l5_sats != self.l5_sats:
+            self.l2c_sats = l2c_sats
+            self.l5_sats = l5_sats
+            self._frequency.clear()
+            self._wavenumber.clear()
+
+    def in_azimuth(self, azimuth: float) -> bool:
+        """True if *azimuth* (deg) lies inside ``self.azilims``."""
+        return azimuth_in_regions(azimuth, self.azilims)
+
+    def frequency(self, column: int, sat: int) -> Optional[int]:
+        """Cached gnssrefl frequency code for ``(snr_column, sat)``, or None if unsupported."""
+        key = (column, sat)
+        if key not in self._frequency:
+            freq = _freq_for_column_and_sat(column, sat, self.l2c_sats, self.l5_sats)
+            if freq is not None:
+                try:
+                    self._wavenumber[key] = 2.0 * math.pi / get_wavelength(freq, sat)
+                except ValueError:  # GLONASS slot with no known FDMA channel
+                    freq = None
+            self._frequency[key] = freq
+        return self._frequency[key]
+
+    def wavenumber(self, column: int, sat: int) -> float:
+        """Cached wavenumber ``2 * pi / wavelength`` (rad/m) for ``(snr_column, sat)``."""
+        key = (column, sat)
+        if key not in self._wavenumber:
+            self.frequency(column, sat)
+        return self._wavenumber[key]
+
+    def push(
+        self,
+        when: float,
+        sat: int,
+        elevation: float,
+        azimuth: float,
+        rate: float,
+        signals,
+    ) -> Tuple[Optional[ArcPass], List[ArcPass]]:
+        """Feed one SNR row; returns ``(open_pass_or_None, closed_passes)``."""
+        self.rows += 1
+        self.last_decimated = False
+        if when != self._kept_epoch:
+            if self._last_raw_epoch is not None and 0.0 < when - self._last_raw_epoch < self.dt_obs:
+                self.dt_obs = when - self._last_raw_epoch
+            self._last_raw_epoch = when
+            if self.decimate_sec > 0.0 and when - self._kept_epoch < self.decimate_sec - 1e-6:
+                self.rows_decimated += 1
+                self.last_decimated = True
+                return None, []
+            self._kept_epoch = when
+
+        sat = int(sat)
+        if sat in self.exclude_satellites:
+            return None, []
+
+        if rate == 0.0:
+            before = self._last.get(sat)
+            if before is not None and 0.0 < when - before[0] <= self.gap_time:
+                rate = (elevation - before[1]) / (when - before[0])
+            self._last[sat] = (when, elevation)
+
+        if self.refraction_fn is not None:
+            inside = (self.elvlims[0] - 1.0 <= elevation <= self.elvlims[1] + 1.0
+                      and self.in_azimuth(azimuth))
+            if inside:
+                elevation = float(self.refraction_fn(elevation))
+                inside = self.elvlims[0] <= elevation <= self.elvlims[1]
+        else:
+            inside = (self.elvlims[0] <= elevation <= self.elvlims[1]
+                      and self.in_azimuth(azimuth))
+
+        closed: List[ArcPass] = []
+        open_pass = self.passes.get(sat)
+        if open_pass is not None:
+            turned = rate != 0.0 and (rate > 0.0) != open_pass.rising
+            if not inside or turned or when - open_pass.time[-1] > self.gap_time:
+                ended = self.passes.pop(sat)
+                if len(ended.time) >= self.min_pts:
+                    closed.append(ended)
+                open_pass = None
+        if not inside:
+            return None, closed
+        if open_pass is None:
+            if rate == 0.0:
+                return None, closed
+            open_pass = self.passes[sat] = ArcPass(sat, rate > 0.0, azimuth)
+
+        n_sig = len(signals)
+        volts = [
+            10.0 ** (float(signals[i]) / 20.0) if i < n_sig and signals[i] > 0.0 else 0.0
+            for i in range(len(SNR_COLUMNS))
+        ]
+        open_pass.time.append(float(when))
+        open_pass.elevation.append(float(elevation))
+        open_pass.azimuths.append(float(azimuth))
+        open_pass.volts.append(volts)
+        self.rows_used += 1
+        return open_pass, closed
+
+    def flush(self, before: Optional[float] = None) -> List[ArcPass]:
+        """Close open passes timed out past *before*, or all open passes if *before* is None."""
+        closed: List[ArcPass] = []
+        for sat in list(self.passes):
+            one = self.passes[sat]
+            if before is None or before - one.time[-1] > self.gap_time:
+                self.passes.pop(sat)
+                if len(one.time) >= self.min_pts:
+                    closed.append(one)
+        return closed
+
+    def iter_arcs(
+        self,
+        rows,
+        *,
+        detrend: bool = True,
+        polyV: int = 4,
+        dbhz: bool = False,
+        min_span_deg: float = 0.0,
+        midnight: float = 0.0,
+    ):
+        """Yield standard ``extract_arcs()`` ``(metadata, data)`` tuples across *rows*."""
+        for row in rows:
+            _, closed = self.push(*row)
+            for ended in closed:
+                yield from ended.to_arcs(
+                    self, detrend=detrend, polyV=polyV, dbhz=dbhz,
+                    min_pts=self.min_pts, min_span_deg=min_span_deg, midnight=midnight,
+                )
+        for ended in self.flush():
+            yield from ended.to_arcs(
+                self, detrend=detrend, polyV=polyV, dbhz=dbhz,
+                min_pts=self.min_pts, min_span_deg=min_span_deg, midnight=midnight,
+            )
+
+    def state(self) -> Dict[str, Any]:
+        return {
+            'elvlims': list(self.elvlims),
+            'azilims': list(self.azilims),
+            'passes': [p.state() for p in self.passes.values()],
+            'rows': self.rows,
+            'rows_used': self.rows_used,
+            'rows_decimated': self.rows_decimated,
+            'kept_epoch': None if math.isinf(self._kept_epoch) else self._kept_epoch,
+            'dt_obs': self.dt_obs,
+        }
+
+    def restore(self, state: Dict[str, Any]) -> None:
+        if 'elvlims' in state:
+            self.elvlims = [float(one) for one in state['elvlims']]
+        if 'azilims' in state:
+            self.azilims = [float(one) for one in state['azilims']]
+        self.passes = {}
+        for raw in state.get('passes', ()):
+            one = ArcPass.restore(raw)
+            self.passes[one.sat] = one
+        self.rows = int(state.get('rows', 0))
+        self.rows_used = int(state.get('rows_used', 0))
+        self.rows_decimated = int(state.get('rows_decimated', 0))
+        kept = state.get('kept_epoch')
+        self._kept_epoch = float('-inf') if kept is None else float(kept)
+        if 'dt_obs' in state:
+            self.dt_obs = float(state['dt_obs'])

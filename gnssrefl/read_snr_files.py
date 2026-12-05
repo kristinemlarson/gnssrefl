@@ -5,7 +5,8 @@ import gzip
 import numpy as np
 import os
 
-from io import BytesIO
+from io import BytesIO, StringIO
+from pathlib import Path
 from gnssrefl.utils import FileManagement
 
 
@@ -285,3 +286,81 @@ def read_snr(obsfile, buffer_hours=0, screenstats=False, snr_source='auto'):
         r, c = f.shape
 
     return allGood, f, r, c
+
+
+def parse_snr_lines(lines, midnight=0.0):
+    """Yield ``(time, sat, elevation, azimuth, rate, signals)`` tuples from SNR text lines.
+
+    Comment lines (starting with ``%``) and malformed rows are skipped.
+    *midnight* is added to the seconds-of-day column (default ``0.0`` leaves
+    seconds-of-day unchanged).  *signals* is always a 6-element list of floats
+    in SNR file column order ``[S6, S1, S2, S5, S7, S8]``.
+    """
+    for line in lines:
+        stripped = line.lstrip()
+        if not stripped or stripped.startswith('%'):
+            continue
+        fields = stripped.split()
+        if len(fields) < 6:
+            continue
+        try:
+            numbers = [float(one) for one in fields[:11]]
+        except ValueError:
+            continue
+        if len(numbers) < 11:
+            numbers += [0.0] * (11 - len(numbers))
+        yield (midnight + numbers[3], int(numbers[0]), numbers[1], numbers[2],
+               numbers[4], numbers[5:11])
+
+
+class SnrTailer:
+    """Tail a growing SNR file, reading only new complete lines."""
+
+    def __init__(self):
+        self.path = None
+        self.byte_offset = 0
+        self.lines_read = 0
+        self.finished = False
+
+    def read_new(self, path, is_final=False):
+        """Read and return any new complete lines from *path*."""
+        if path is None:
+            self.finished = bool(is_final)
+            return []
+        path = Path(path)
+        if path.suffix == '.gz':
+            with gzip.open(path, 'rt', encoding='utf-8', errors='replace') as source:
+                all_lines = source.readlines()
+            new_lines = all_lines[self.lines_read:]
+            self.lines_read = len(all_lines)
+            self.path = path
+            self.finished = True
+            return new_lines
+
+        if self.path is not None and path != self.path:
+            self.byte_offset = 0
+            self.lines_read = 0
+        self.path = path
+        try:
+            with open(path, 'rb') as source:
+                source.seek(0, os.SEEK_END)
+                size = source.tell()
+                if size < self.byte_offset:
+                    self.byte_offset = 0
+                    self.lines_read = 0
+                source.seek(self.byte_offset)
+                raw = source.read()
+        except FileNotFoundError:
+            # Handle the brief window at midnight where stream2snr unlinks .rt after gzipping .rt.gz
+            self.finished = bool(is_final)
+            return []
+        raw = _complete_lines(path, raw)
+        self.byte_offset += len(raw)
+        new_lines = StringIO(raw.decode('utf-8', errors='replace')).readlines() if raw else []
+        self.lines_read += len(new_lines)
+        self.finished = bool(is_final) or path.suffix != '.rt'
+        return new_lines
+
+    def read_rows(self, path, midnight=0.0, is_final=False):
+        """Convenience wrapper yielding parsed SNR tuples for new lines in *path*."""
+        return list(parse_snr_lines(self.read_new(path, is_final=is_final), midnight=midnight))

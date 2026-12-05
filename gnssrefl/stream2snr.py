@@ -34,6 +34,7 @@ import gnssrefl.rinpy as rinpy
 from gnssrefl.gnss_frequencies import get_snr_column, signal_label_to_freq
 from gnssrefl.snrfile_functions import (compute_continuous_seconds, constants, elev_limits,
                                         propagate_and_azel_sp3)
+from gnssrefl.utils import ProcessLock, ProcessLockError
 
 log = logging.getLogger(__name__)
 
@@ -360,10 +361,9 @@ RECONNECT_MIN_SEC = 10.0
 RECONNECT_MAX_SEC = 300.0
 # a connection that delivers no message for this long is dropped and reconnected
 SILENCE_SEC = 120.0
-# caster replies that reconnecting cannot cure: bad credentials or mountpoint
+# caster replies that reconnecting cannot cure: bad credentials
 REFUSED = {401: 'unauthorized, check the user and password',
-           403: 'forbidden, check that the user may read this mountpoint',
-           404: 'not found, check the mountpoint'}
+           403: 'forbidden, check that the user may read this mountpoint'}
 
 
 def snr_rt_path(station, day, snr_type):
@@ -371,6 +371,11 @@ def snr_rt_path(station, day, snr_type):
     date = GPS_EPOCH + datetime.timedelta(days=day)
     name = f"{station}{date:%j}0.{date:%y}.snr{snr_type}.rt"
     return Path(os.environ['REFL_CODE']) / f"{date:%Y}" / 'snr' / station / name
+
+
+def stream_lock_path(station):
+    """Per-station lock file preventing duplicate stream2snr writers."""
+    return Path(os.environ['REFL_CODE']) / 'Files' / station / '.stream2snr.lock'
 
 
 def gzip_rt_file(path):
@@ -422,6 +427,18 @@ class Stream:
         self.file = None
         self.codes = {}
         self.has_orbit = True
+        self._lock = None
+
+    def acquire_lock(self):
+        """Acquire this station's exclusive stream lock, raising ProcessLockError if held."""
+        if self._lock is None:
+            self._lock = ProcessLock(stream_lock_path(self.station)).acquire()
+
+    def release_lock(self):
+        """Release this station's stream lock if held."""
+        if self._lock is not None:
+            self._lock.release()
+            self._lock = None
 
     def start_day(self, day):
         """Close the open file, gzip it in the background and open the file of a new day."""
@@ -489,51 +506,64 @@ class Stream:
     def run(self, stop_event):
         """Read the stream until stop_event is set, reconnecting whenever it ends or falls silent.
 
-        Returns early, leaving other streams running, if the caster refuses the request.
+        Returns early, leaving other streams running, if the station is already locked
+        by another stream2snr process or if the caster refuses the request.
         """
-        backoff = RECONNECT_MIN_SEC
-        while not stop_event.is_set():
-            # pygnssutils sets the event it is given when it gives up, so each
-            # connection gets its own and stop_event stays ours
-            ended = threading.Event()
-            messages = queue.Queue()
-            client = NTRIPClient(timeout=60, retries=2)
-            log.info("%s: connecting to %s:%d/%s", self.station, self.caster, self.port, self.mountpoint)
-            client.run(server=self.caster, port=self.port, https=int(self.tls),
-                       mountpoint=self.mountpoint, ntripuser=self.user, ntrippassword=self.password,
-                       version='2.0', datatype='RTCM', output=messages, stopevent=ended)
-            heard = time.monotonic()
-            while not (stop_event.is_set() or ended.is_set()):
-                try:
-                    raw, parsed = messages.get(timeout=1.0)
-                except queue.Empty:
-                    # a connection can keep delivering bytes that never make a message
-                    if time.monotonic() - heard > SILENCE_SEC:
-                        log.warning("%s: no message for %.0f s", self.station, SILENCE_SEC)
-                        break
-                    continue
-                if not raw:
-                    # pygnssutils passes on an empty message, and carries on, when
-                    # a read times out or the caster has closed the connection
-                    break
+        try:
+            self.acquire_lock()
+        except ProcessLockError as err:
+            log.error("%s: stream2snr is %s; this station is stopped", self.station, err)
+            return
+        try:
+            backoff = RECONNECT_MIN_SEC
+            while not stop_event.is_set():
+                # pygnssutils sets the event it is given when it gives up, so each
+                # connection gets its own and stop_event stays ours
+                ended = threading.Event()
+                messages = queue.Queue()
+                client = NTRIPClient(timeout=60, retries=2)
+                log.info("%s: connecting to %s:%d/%s", self.station, self.caster, self.port, self.mountpoint)
+                client.run(server=self.caster, port=self.port, https=int(self.tls),
+                           mountpoint=self.mountpoint, ntripuser=self.user, ntrippassword=self.password,
+                           version='2.0', datatype='RTCM', output=messages, stopevent=ended)
                 heard = time.monotonic()
-                backoff = RECONNECT_MIN_SEC
-                try:
-                    self.handle(parsed)
-                except Exception:
-                    log.exception("%s: could not use a message", self.station)
-            client.drop()
-            code = client.status.get('code')
-            if code in REFUSED:
-                log.error("%s: %s:%d/%s answered %d (%s); this station is stopped",
-                          self.station, self.caster, self.port, self.mountpoint, code, REFUSED[code])
-                break
-            if not stop_event.is_set():
-                log.warning("%s: stream ended, reconnecting in %.0f s", self.station, backoff)
-                stop_event.wait(backoff)
-                backoff = min(2 * backoff, RECONNECT_MAX_SEC)
-        if self.file is not None:
-            self.file.close()
+                while not (stop_event.is_set() or ended.is_set()):
+                    try:
+                        raw, parsed = messages.get(timeout=1.0)
+                    except queue.Empty:
+                        # a connection can keep delivering bytes that never make a message
+                        if time.monotonic() - heard > SILENCE_SEC:
+                            log.warning("%s: no message for %.0f s", self.station, SILENCE_SEC)
+                            break
+                        continue
+                    if not raw:
+                        # pygnssutils passes on an empty message, and carries on, when
+                        # a read times out or the caster has closed the connection
+                        break
+                    heard = time.monotonic()
+                    backoff = RECONNECT_MIN_SEC
+                    try:
+                        self.handle(parsed)
+                    except Exception:
+                        log.exception("%s: could not use a message", self.station)
+                client.drop()
+                code = client.status.get('code')
+                if code in REFUSED:
+                    log.error("%s: %s:%d/%s answered %d (%s); this station is stopped",
+                              self.station, self.caster, self.port, self.mountpoint, code, REFUSED[code])
+                    break
+                if not stop_event.is_set():
+                    if code == 404:
+                        log.warning("%s: %s:%d/%s answered 404 (mountpoint not available), reconnecting in %.0f s",
+                                    self.station, self.caster, self.port, self.mountpoint, backoff)
+                    else:
+                        log.warning("%s: stream ended, reconnecting in %.0f s", self.station, backoff)
+                    stop_event.wait(backoff)
+                    backoff = min(2 * backoff, RECONNECT_MAX_SEC)
+        finally:
+            if self.file is not None:
+                self.file.close()
+            self.release_lock()
 
 
 def load_streams(path, stations=None):
