@@ -410,17 +410,10 @@ class TestSNRFileResolution:
         assert found
         assert str(obsfile).endswith('.gz')
 
-    @patch('gnssrefl.utils.subprocess.call')
-    def test_uncompressed_exists_gzip_true_compresses_it(self, mock_call, temp_refl_code):
+    def test_uncompressed_exists_gzip_true_compresses_it(self, temp_refl_code):
         """gzip=True with only uncompressed file compresses it and returns .gz path."""
         base = self._snr_path(temp_refl_code, 'test', 2024, 100, 66)
         self._create_snr(base, compressed=False)
-        gz = Path(str(base) + '.gz')
-
-        def fake_gzip(cmd):
-            base.unlink()
-            gz.write_text('dummy compressed')
-        mock_call.side_effect = fake_gzip
 
         obsfile, found = FileManagement('test', 'snr_file', 2024, 100, snr_type=66).find_snr_file(gzip=True)
         assert found
@@ -460,23 +453,15 @@ class TestSNRFileResolution:
         assert not str(obsfile).endswith('.gz')
         mock_call.assert_called_once_with(['gunzip', str(gz)])
 
-    @patch('gnssrefl.utils.subprocess.call')
-    def test_uncompressed_only_gzip_true_compresses(self, mock_call, temp_refl_code):
+    def test_uncompressed_only_gzip_true_compresses(self, temp_refl_code):
         """gzip=True with only uncompressed file compresses and returns .gz path."""
         base = self._snr_path(temp_refl_code, 'test', 2024, 100, 66)
         self._create_snr(base, compressed=False)
-        gz = Path(str(base) + '.gz')
-
-        # Simulate gzip: remove uncompressed, create .gz
-        def fake_gzip(cmd):
-            base.unlink()
-            gz.write_text('dummy compressed')
-        mock_call.side_effect = fake_gzip
 
         obsfile, found = FileManagement('test', 'snr_file', 2024, 100, snr_type=66).find_snr_file(gzip=True)
         assert found
         assert str(obsfile).endswith('.gz')
-        mock_call.assert_called_once_with(['gzip', str(base)])
+        assert obsfile.exists() and not base.exists()
 
     def test_gzip_none_finds_gz(self, temp_refl_code):
         """gzip=None with .gz file returns .gz path without converting."""

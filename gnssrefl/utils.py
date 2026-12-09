@@ -1,9 +1,12 @@
+import gzip
 import json
 import numpy as np
 import os
 import platform
+import shutil
 import subprocess
 import sys
+import tempfile
 import warnings
 
 try:
@@ -580,12 +583,8 @@ class FileManagement:
         """
         Find an SNR file, optionally converting to match the desired storage format.
 
-        A .gz is considered trustworthy only when it is non-empty and the
-        uncompressed sibling is absent. A zero-byte .gz, or coexistence of
-        .gz and the uncompressed original, indicates an interrupted gzip
-        run (successful gzip removes the original on completion). In that
-        case the corpse is unlinked and the uncompressed copy is treated
-        as authoritative.
+        When both uncompressed and .gz exist, the uncompressed file is preferred.
+        gzip=None is read-only; gzip=True compresses atomically via a temp file.
 
         Parameters
         ----------
@@ -620,27 +619,20 @@ class FileManagement:
             base = self._get_snr_path(uppercase=uppercase)
             gz_path = Path(str(base) + '.gz')
 
-            gz_valid = gz_path.exists() and gz_path.stat().st_size > 0 and not base.exists()
-            if gz_path.exists() and not gz_valid:
-                print(f'Removing interrupted-gzip corpse: {gz_path}')
-                gz_path.unlink()
-
             if gzip is None:
-                if gz_valid:
-                    return gz_path, True
                 if base.exists():
                     return base, True
-            elif gzip:
-                if gz_valid:
+                if gz_path.exists() and gz_path.stat().st_size > 0:
                     return gz_path, True
+            elif gzip:
                 if base.exists():
-                    subprocess.call(['gzip', str(base)])
-                    if gz_path.exists() and gz_path.stat().st_size > 0:
-                        return gz_path, True
+                    atomic_gzip(base, gz_path)
+                if gz_path.exists() and gz_path.stat().st_size > 0:
+                    return gz_path, True
             else:
                 if base.exists():
                     return base, True
-                if gz_valid:
+                if gz_path.exists() and gz_path.stat().st_size > 0:
                     subprocess.call(['gunzip', str(gz_path)])
                     if base.exists():
                         return base, True
@@ -669,6 +661,29 @@ class FileManagement:
                     return result
                 else:
                     return result.T
+
+
+def atomic_gzip(src, dst):
+    src, dst = Path(src), Path(dst)
+    tmp = None
+    try:
+        with open(src, 'rb') as fin:
+            fd, tmp_name = tempfile.mkstemp(dir=dst.parent, prefix=f'.{dst.name}.', suffix='.tmp')
+            tmp = Path(tmp_name)
+            with os.fdopen(fd, 'wb') as raw, gzip.GzipFile(filename=src.name, fileobj=raw, mode='wb', compresslevel=6) as fout:
+                shutil.copyfileobj(fin, fout)
+        shutil.copystat(src, tmp)
+        os.replace(tmp, dst)
+    except FileNotFoundError:
+        # Another process already gzipped and removed src
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
+        return
+    except BaseException:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
+        raise
+    src.unlink(missing_ok=True)
 
 
 def read_files_in_dir(directory, transpose=False):
