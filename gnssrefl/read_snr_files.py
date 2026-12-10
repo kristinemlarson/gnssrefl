@@ -102,14 +102,17 @@ def load_snr_time_filtered(obsfile, sec_min=None, sec_max=None):
     data : numpy array (N x cols) or None if no matching rows
     """
     obsfile = str(obsfile)
-    is_gz = obsfile.endswith('.gz')
-
-    if is_gz:
+    if obsfile.endswith('.gz'):
         with gzip.open(obsfile, 'rb') as f:
             raw = f.read()
     else:
-        with open(obsfile, 'rb') as f:
-            raw = _complete_lines(obsfile, f.read())
+        try:
+            with open(obsfile, 'rb') as f:
+                raw = _complete_lines(obsfile, f.read())
+        except FileNotFoundError:
+            # Another process may have just gzipped and removed the uncompressed file
+            with gzip.open(obsfile + '.gz', 'rb') as f:
+                raw = f.read()
 
     lines = raw.split(b'\n')
     data_lines = [l for l in lines if l and not l.startswith(b'%')]
