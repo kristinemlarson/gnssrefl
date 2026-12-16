@@ -91,7 +91,7 @@ def test_filter_linear_init_and_rate():
 
 
 def test_filter_node_exchange_scales_variance_and_archives_final():
-    t0 = 7200.0 * 100.0 + 100.0
+    t0 = rt.NODE_SPACING_SEC * 100.0 + 100.0
     flt = rt.Filter(t0, height=4.0, rate=0.0)
     flt.x[2] = 4.0
     flt.x[3] = 5.0  # 1 m step

@@ -576,7 +576,7 @@ def write_mask_config(station: str, mask_result: dict, base_config: dict | None 
         'rhlims': mask_result['rhlims'],
         'elvlims': mask_result['elvlims'],
         'azilims': mask_result['azilims'],
-        'knot_space': float(existing.get('knot_space', 2.0)),
+        'knot_space': float(existing.get('knot_space', 3.0)),
         'threedays': bool(existing.get('threedays', False)),
         'pktnlim': float(existing.get('pktnlim', PEAK_TO_NOISE)),
         'precision': float(existing.get('precision', 0.005)),
