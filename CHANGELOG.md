@@ -3,6 +3,11 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## 4.4.0
+
+New module (invsnr_rt) for real-time processing and data streaming (stream2snr).
+
+
 ## 4.3.2
 
 various updates to invsnr

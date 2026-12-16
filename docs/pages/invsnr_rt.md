@@ -73,6 +73,8 @@ Output timestamps are logged in UTC, with daily files split on UTC day of year (
 
 The `damping` column is related to significant wave height (SWH); further developments are planned to improve the estimation of this value.
 
+For more information please see the cetailed use case at [`use_spby.md`](../use_cases/use_spby.md)
+
 ## Reference
 
 J. Strandberg, T. Hobiger, and R. Haas (2019), Real-time sea-level monitoring using Kalman filtering of GNSS-R data, *GPS Solutions*, 23:61, [doi:10.1007/s10291-019-0851-1](https://doi.org/10.1007/s10291-019-0851-1).

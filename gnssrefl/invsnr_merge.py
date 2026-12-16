@@ -20,6 +20,8 @@ def parse_arguments():
     parser.add_argument("-doy1", default=None, type=int, help="optional minimum day of year")
     parser.add_argument("-doy2", default=None, type=int, help="optional maximum day of year")
     parser.add_argument("-plt", default=None, type=str, help="plt to screen")
+    parser.add_argument("-rt", default=None, type=str, help="real-time")
+    parser.add_argument("-lag", default=None, type=str, help="use lag soln")
 
     args = parser.parse_args().__dict__
 
@@ -29,7 +31,7 @@ def parse_arguments():
 
     return {key: value for key, value in args.items() if value is not None}
 
-def imerge(station: str, year: int, extension: str=None, doy1: int=None, doy2: int=None, plt: bool=False):
+def imerge(station: str, year: int, extension: str=None, doy1: int=None, doy2: int=None, plt: bool=False,rt: bool=False, lag: bool=False):
     """
     Parameters
     ----------
@@ -43,31 +45,94 @@ def imerge(station: str, year: int, extension: str=None, doy1: int=None, doy2: i
         day of year, starting
     doy2 : int
         day of year, ending
+    rt : bool
+        whether you are plotting real-time instead of regular invsnr results
+    lag : bool
+        whether you are plotting lag instead of nowcast results
+
+
+    Should change this so that rt takes a string for either the or nowcast.
+    Then remove the boolean lag input.
 
     """
-    xdir = os.environ['REFL_CODE'] + '/Files/' + station + '/invsnr/' 
     cyear = str(year)
+    if rt:
+        xdir = os.environ['REFL_CODE'] + '/Files/' + station + '/invsnr_rt/' 
+    else:
+        xdir = os.environ['REFL_CODE'] + '/Files/' + station + '/invsnr/' 
     if doy1 is None:
         doy1 = 1
     dec31 = g.dec31(year)
     if doy2 is None:
         doy2 = dec31
 
-    mjd, rh,all_lines = read_invfile(station,year,extension, doy1,doy2,xdir)
+    if rt:
+        all_lines = read_invfile_rt(station,year,extension, doy1,doy2,xdir,lag)
+        mjd = all_lines[:,0]
+        rh = all_lines[:,1]
+    else:
+        mjd, rh,all_lines = read_invfile(station,year,extension, doy1,doy2,xdir)
     if plt:
         fig,ax = matplt.subplots(figsize=(10,6))
-        matplt.plot(sd.mjd_to_obstimes(mjd), all_lines[:,10],'-')
-        matplt.title('Quasi sea level: '+station)
+        matplt.plot(sd.mjd_to_obstimes(mjd), rh,'-')
+        if rt:
+            matplt.title('Quasi sea level invsnr_rt: '+station)
+        else:
+            matplt.title('Quasi sea level invsnr: '+station)
         matplt.ylabel('meters')
         ax.grid()
         fig.autofmt_xdate()
-        outplt = f'{xdir}{station}_{cyear}_{extension}.png'
+        if rt:
+            outplt = f'{xdir}{station}_{cyear}_{extension}_rt.png'
+        else:
+            outplt = f'{xdir}{station}_{cyear}_{extension}_rt.png'
         print('plot goes to ', outplt)
         matplt.savefig(outplt)
 
         matplt.show()
 
 
+def read_invfile_rt(station,year,extension, doy1, doy2,xdirout,lag):
+    """
+    """
+    cyear = str(year)
+    if lag:
+        fext = '_2hr_lag'
+    else:
+        fext = '_nowcast'
+    if extension is None:
+        xdir = os.environ['REFL_CODE'] + '/Files/' + station + '/invsnr_rt/' + cyear + '/' 
+        outfile = xdirout + 'mergert_' + station + '_' + cyear + fext + '.txt'
+    else:
+        xdir = os.environ['REFL_CODE'] + '/Files/' + station + '/invsnr_rt/' + cyear + '/' + extension + '/'
+        outfile = xdirout + 'mergert_' + station + '_' + extension + '_' + cyear +  fext + '.txt'
+    first = True
+    nfiles = 0
+    for doy in range(doy1, doy2+1):
+        cdoy = '{:03d}'.format(doy)
+        ifilename = xdir + cdoy + fext + '.txt'
+        if os.path.exists(ifilename):
+            nfiles = nfiles + 1
+            xxx = np.loadtxt(ifilename, usecols = (1,2), comments='%')
+            mjd = xxx[:,0];
+            rh = xxx[:,1]
+            if first:
+                alll = xxx
+                first = False
+            else:
+                alll = np.vstack((alll, xxx)) 
+
+    if (nfiles == 0):
+        print('nothing was found') ; sys.exit()
+
+    print('This option does not write out a file, but that can be changed')
+    print('Merged output goes to \n', outfile)
+    header = '% MJD RH(m)'
+    fmt =    '%13.6f  %8.3f   '
+    # use this instead
+    np.savetxt(outfile, alll, fmt=fmt, delimiter=' ', newline='\n',header=header, comments='%')
+
+    return alll
 
 def read_invfile(station,year,extension, doy1, doy2,xdirout):
     """
@@ -76,6 +141,7 @@ def read_invfile(station,year,extension, doy1, doy2,xdirout):
     filename must be stored as {doy}.txt
 
     also writes the file now.
+
     Parameters
     ----------
     year : int
@@ -88,11 +154,12 @@ def read_invfile(station,year,extension, doy1, doy2,xdirout):
         last day of year
     """
     cyear = str(year)
+    oft = '/invsnr/'
     if extension is None:
-        xdir = os.environ['REFL_CODE'] + '/Files/' + station + '/invsnr/' + cyear + '/'
+        xdir = os.environ['REFL_CODE'] + '/Files/' + station + oft + cyear + '/'
         outfile = xdirout + 'merge_' + station + '_' + cyear + '.txt'
     else:
-        xdir = os.environ['REFL_CODE'] + '/Files/' + station + '/invsnr/' + cyear + '/' + extension + '/'
+        xdir = os.environ['REFL_CODE'] + '/Files/' + station + oft + cyear + '/' + extension + '/'
         outfile = xdirout + 'merge_' + station + '_' + extension + '_' + cyear + '.txt'
     allrh = []
     allmjd = []

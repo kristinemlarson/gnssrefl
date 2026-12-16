@@ -1,12 +1,16 @@
-# gnssrefl v4.3.1
+# gnssrefl v4.4.0
 
 gnssrefl is an open source software package for GNSS Interferometric Reflectometry (GNSS-IR). 
 
 **News**
 
+* new module for real-time processing, [invsnr_rt](docs/pages/invsnr_rt.md).
+
+* new module for [streaming/NTRIP](docs/pages/stream2snr.md).
+
 * fixed bugs in download_tides
 
-* added threedays option to invsnr and invsnr_merge to help people automate usage of invsnr.
+* added threedays option to [invsnr](docs/pages/invsnr.md) and invsnr_merge to help people automate usage of invsnr.
 
 * added new orbit source (repro3, which is multi-GNSS GFZ, useful for older data?)
 

@@ -39,22 +39,22 @@ def parse_arguments():
     parser.add_argument("-yoffset", help="offset for y-axis values", type=float,default=None)
     parser.add_argument("-yoffset2", help="offset for y-axis values in file 2", type=float,default=None)
     parser.add_argument("-keepzeros", help="True/T if you want to keep zero y-values (default is to remove)", type=str,default=None)
-    parser.add_argument("-sat", help="Only use this satellite (can also input gps, glonass, galileo, and beidou) SNR file", type=str,default=None)
+    parser.add_argument("-sat", help="Only use this satellite (also gps, glonass, galileo, and beidou) from SNR ", type=str,default=None)
     parser.add_argument("-scale", help="scale factor for first file", type=float,default=None)
     parser.add_argument("-scale2", help="scale factor for file 2", type=float,default=None)
     parser.add_argument("-elimits", nargs="*",type=float, help="optional elevation angle limits for SNR file", default=None)
     parser.add_argument("-azlimits", nargs="*",type=float, help="optional azimuth angle limits for SNR file", default=None)
     parser.add_argument("-plt", help="Set to False/F if you do not want the plot to come to the screen ", type=str,default=None)
+    parser.add_argument("-skipcol1", help="Set to T if you want to ignore column 1 which kills quickplt ", type=str,default=None)
 
     g.print_version_to_screen()
 
     args = parser.parse_args().__dict__
 
     # convert all expected boolean inputs from strings to booleans
-    boolean_args = ['mjd', 'reverse', 'ymdhm', 'ydoy','ymd','keepzeros','plt']
+    boolean_args = ['mjd', 'reverse', 'ymdhm', 'ydoy','ymd','keepzeros','plt','skipcol1']
     args = str2bool(args, boolean_args)
 
-    # only return a dictionary of arguments that were added from the user - all other defaults will be set in code below
     return {key: value for key, value in args.items() if value is not None}
 
 
@@ -63,10 +63,11 @@ def run_quickplt (filename: str, xcol: str, ycol: str, errorcol: int=None, mjd: 
                   xlimits: str=None, ylimits: float=[], ydoy:bool=False, ymd:bool=False, ymdhm:bool=False, 
                   filename2: str=None, freq:int=None, utc_offset: int=None, yoffset: float=None, 
                   keepzeros: bool=False, sat: str=None,yoffset2: float=None,scale: float=1.0, 
-                  scale2: float=1.0, elimits: float=[0], azlimits:float=[0], plt:bool=True):
-
+                  scale2: float=1.0, elimits: float=[0], azlimits:float=[0], plt:bool=True, skipcol1:bool=False):
     """
-    quick file plotting using matplotlib
+
+    quick file plotting using matplotlib. It assumes you have columns of numbers ... which is an issue.
+    it could be changed to read everything as strings and then convert.
 
     A png file is saved as temp.png or to your preferred
     filename if outfile is given. In either case, it goes to REFL_CODE/Files
@@ -299,7 +300,15 @@ def run_quickplt (filename: str, xcol: str, ycol: str, errorcol: int=None, mjd: 
         subprocess.call(['gunzip', filename + '.gz'])
 
     if os.path.isfile(filename):
-        tvd = np.loadtxt(filename,comments=commentsign)
+        if skipcol1:
+            #usecols=(0,1,3),skiprows=40,dtype='str'
+            #nr,nc = tvd.shape
+            tvd = np.loadtxt(filename,usecols=(1,2,3), comments=commentsign)
+            # ???
+            xcol = xcol - 1 
+            ycol = ycol - 1
+        else:
+            tvd = np.loadtxt(filename,comments=commentsign)
         if len(tvd) == 0:
             print('empty input file number 1')
             return
