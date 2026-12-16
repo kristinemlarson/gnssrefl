@@ -15,8 +15,9 @@ SNR of every satellite in view is modelled as a damped sinusoid
 and an unscented Kalman filter estimates the reflector height h, the damping
 Lambda and one amplitude A and phase phi for each constellation and frequency
 as each epoch of SNR arrives.  The height is a quadratic B-spline in time whose
-nodes are two hours apart; the filter keeps only the four coefficients that can
-still change, and exchanges the oldest for a new one when a node is passed.
+nodes are knot_space hours apart, from the invsnr input file (default 3 hours);
+the filter keeps only the four coefficients that can still change, and exchanges
+the oldest for a new one when a node is passed.
 
 The command follows the file ``stream2snr`` is writing
 
@@ -70,8 +71,8 @@ from gnssrefl.utils import (
 # -- unscented Kalman filter parameters ----------------------------------------
 #: Spread of the sigma points and the two other constants of the unscented transform.
 UKF_ALPHA, UKF_KAPPA, UKF_BETA = 1e-3, 0.0, 2.0
-#: A new B-spline node every two hours.
-NODE_SPACING_SEC = 7200.0
+#: Seconds between B-spline nodes when the invsnr input file has no knot_space.
+NODE_SPACING_SEC = 3 * 3600.0
 #: Process noise variances of the random walks, per second.
 DAMPING_NOISE = 1e-10
 #: Resolution (seconds) of the per-filter damping history for time-aligned lagged queries.
@@ -113,8 +114,8 @@ START_HEIGHT_SIGMA = 0.5
 START_DAMPING, START_DAMPING_SIGMA = 1e-3, 2e-3
 START_PHASE_SIGMA = 0.5
 START_AMPLITUDE_SIGMA = 0.5
-#: After this long with no observation the filter is started again: two node spacings.
-OUTAGE_SEC = 2 * NODE_SPACING_SEC
+#: After this many node spacings with no observation the filter is started again.
+OUTAGE_NODES = 2
 #: The filter has lost the water when the last LOCK_ARCS arcs put it this far from where it is, metres.
 LOCK_ARCS = 6
 LOCK_M = 1.0
@@ -349,8 +350,9 @@ class Estimator:
     """Takes SNR rows in time order and keeps the filter; ``height`` gives the reflector height."""
 
     def __init__(self, station, rhlims, elvlims, azilims, pressure=1013.25, temperature=15.0,
-                 l2c_sats=None, l5_sats=None, provisional=False, on_arc=None):
+                 l2c_sats=None, l5_sats=None, provisional=False, on_arc=None, spacing=NODE_SPACING_SEC):
         self.station = station
+        self.spacing = float(spacing)
         self.rhlims = [float(one) for one in rhlims]
         self.provisional = bool(provisional)
         self.on_arc = on_arc
@@ -423,7 +425,7 @@ class Estimator:
             l2c, l5 = g.l2c_l5_list(year, doy)
             l2c_sats, l5_sats = {int(one) for one in l2c}, {int(one) for one in l5}
         return cls(station, config['rhlims'], config['elvlims'], config['azilims'], pressure, temperature,
-                   l2c_sats, l5_sats, provisional=provisional, on_arc=on_arc)
+                   l2c_sats, l5_sats, provisional=provisional, on_arc=on_arc, spacing=3600.0 * config.get('knot_space', 3.0))
 
     def in_azimuth(self, azimuth):
         """Inside an azimuth region; a region whose first limit is the larger runs through north."""
@@ -482,7 +484,7 @@ class Estimator:
         self._before = when
         self.feeding = {one[5] for one in pending}
         self.eligible, self._seen = self._seen, set()
-        if self.filter is not None and when - max(self.updated, self.filter.when) > OUTAGE_SEC:
+        if self.filter is not None and when - max(self.updated, self.filter.when) > OUTAGE_NODES * self.spacing:
             # none of the coefficients in the state describes the present any more
             self.filter, pending = None, []
             self.restarts += 1
@@ -649,7 +651,7 @@ class Estimator:
                 if used.sum() <= START_ARCS:
                     break
             level, rate = float(level), float(rate)
-        self.filter = Filter(when, level, rate)
+        self.filter = Filter(when, level, rate, self.spacing)
         self.checks.clear()
         self.residuals, self.noise = {}, {}
         self._new_signals(start=when)
@@ -921,7 +923,7 @@ class AutoMaskController:
             fresh = Estimator(
                 self.station, result['rhlims'], result['elvlims'], result['azilims'],
                 self.pressure, self.temperature, self.l2c_sats, self.l5_sats,
-                provisional=False, on_arc=estimator.on_arc,
+                provisional=False, on_arc=estimator.on_arc, spacing=estimator.spacing,
             )
             cutoff = when - replay_sec
             for buffered in self.ring:
