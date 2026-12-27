@@ -23,7 +23,7 @@ Photo credit: Simon Barker
 
 - Longitude: 175.996
 
-- Height: -38.813 m
+- Height: 385.990 m
 
 [Station Page at Geonet](https://www.geonet.org.nz/data/network/mark/TGHO)
 

@@ -85,7 +85,7 @@ Compare that to its level when the site was installed in the year 2011:
 
 <Code>rinex2snr gls1 2011 271 -archive unavco</code>
 
-<CODE>quickLook gls1 2014 271</CODE>
+<CODE>quickLook gls1 2011 271</CODE>
 
 <img src="../_static/gls1-2011.png">
 
