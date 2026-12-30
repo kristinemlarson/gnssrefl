@@ -54,13 +54,14 @@ def parse_arguments():
     parser.add_argument("-date2", default=None, type=str, help="end time, yyyymmdd")
     parser.add_argument("-fundy", default=None, type=str, help="name of fundy low tide times (in mjd)")
     parser.add_argument("-fundy_trigger", default=None, type=float, help="fundy low-tide deletion trigger (in hours)")
+    parser.add_argument("-felipe", default=None, type=str, help="boolean, testing for felipe ")
 
     g.print_version_to_screen()
 
     args = parser.parse_args().__dict__
 
     # convert all expected boolean inputs from strings to booleans
-    boolean_args = ['csv', 'plt', 'rhdot', 'testing','kplt','if_corr','hires_figs','apply_rhdot','alt_sigma','gap_flag']
+    boolean_args = ['csv', 'plt', 'rhdot', 'testing','kplt','if_corr','hires_figs','apply_rhdot','alt_sigma','gap_flag','felipe']
     args = str2bool(args, boolean_args)
 
     # only return a dictionary of arguments that were added from the user - all other defaults will be set in code below
@@ -75,7 +76,7 @@ def subdaily(station: str, year: int, txtfile_part1: str = '', txtfile_part2: st
         subdir: str = None, delta_out : int = None , if_corr: bool = True, knots_test: int = 0, 
              hires_figs : bool=False, apply_rhdot : bool=True, fs: int = 10, alt_sigma: bool= False, gap_min_val: float=6.0,
              year_end: int=None, knots2 : int=None, gap_flag: bool = False, date1: str=None, date2: str=None, fundy: str=None,
-             fundy_trigger: float=2.25):
+             fundy_trigger: float=2.25, felipe: bool = False):
     """
     Subdaily combines gnssir solutions and applies relevant corrections needed to measure water levels (tides). 
     As of January 2024, it will allow multiple years. You can also specify which day of year to start with, i.e.
@@ -242,6 +243,9 @@ def subdaily(station: str, year: int, txtfile_part1: str = '', txtfile_part2: st
         avoid doy1/doy2.  end time in yyyyymmdd
     fundy : str
         name of file with low tide times (MJD)
+    felipe : bool
+        testing variable for felipe/spline fit 
+
     """
 
     print('<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>')
@@ -454,7 +458,7 @@ def subdaily(station: str, year: int, txtfile_part1: str = '', txtfile_part2: st
                                       if_corr=if_corr,knots_test=knots_test,
                                       hires_figs=hires_figs, apply_rhdot=apply_rhdot,fs=fs,
                                       gap_min_val=gap_min_val,year=year, extension=extension, 
-                                      knots2=knots2,csv=csv,gap_flag=gap_flag,lastpng=lastpng)
+                                      knots2=knots2,csv=csv,gap_flag=gap_flag,lastpng=lastpng,felipe=felipe)
        if plt:
            mplt.show()
 

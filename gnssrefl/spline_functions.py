@@ -1001,7 +1001,10 @@ def snr2spline(station,year,doy, azilims, elvlims,rhlims, precision, kdt, snrfit
         total_seconds = (numdays-1)*86400 + lastday_seconds
     print('Total seconds ', total_seconds)
     knots = np.linspace(gbase + int(kdt/2), gbase + total_seconds - int(kdt/2), int(total_seconds/kdt))
-    #print('Here be the knots:', knots)
+    print('Here be the knots:', knots)
+    for i in range(0,len(knots)):
+        print( knots[i] - gbase )
+
     print('Knot spacing in seconds ',int(kdt/2))
     print('Number of knots',int(total_seconds/kdt))
     knots = np.append(gbase, knots)  # add start and end of day for more stable output but dont use these points
@@ -1910,6 +1913,7 @@ def pickup_3days(station,year,doy,signal,snr_ending):
 
     return snrdata, stryear, strdoy, numdays
 
+### why is this here?  probably delete
 def invmerge(station, year, doy1, doy2, screen):
     """
     Parameters

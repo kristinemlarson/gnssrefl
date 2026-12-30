@@ -125,7 +125,6 @@ def read_invfile_rt(station,year,extension, doy1, doy2,xdirout,lag):
     if (nfiles == 0):
         print('nothing was found') ; sys.exit()
 
-    print('This option does not write out a file, but that can be changed')
     print('Merged output goes to \n', outfile)
     header = '% MJD RH(m)'
     fmt =    '%13.6f  %8.3f   '

@@ -59,7 +59,7 @@ def output_names(txtdir, txtfile,csvfile,jsonfile):
 
     #writecsv = True
     #if csvfile == None:
-    #    writecsv = False
+    #    writecsv e False
     writecsv = csvfile
 
     # no longer allowed
@@ -284,7 +284,7 @@ def readin_and_plot(station, year,d1,d2,plt2screen,extension,sigma,writecsv,azim
 
     """
 
-    # felipe nievinski alternate definition
+    # Felipe nievinski alternate definition
     alt_sigma = kwargs.get('alt_sigma', False)
     freqs = kwargs.get('freqs', [])
     # this is set if more than one year of data are going to be read in
@@ -887,6 +887,8 @@ def rhdot_correction2(station,fname,fname_new,pltit,outlierV,outlierV2,**kwargs)
 
     year = kwargs.get('year',0)
 
+    felipe = kwargs.get('felipe',False)
+
     # extension now input
     extension = kwargs.get('extension','')
 
@@ -981,14 +983,6 @@ def rhdot_correction2(station,fname,fname_new,pltit,outlierV,outlierV2,**kwargs)
     th= tvd[:,15] ; h = tvd[:,2]
     tnew, ynew = sd.flipit3(tvd,3)
 
-    #else:
-    # use day of year for the spline fits
-    #th= tvd[:,1] + tvd[:,4]/24; 
-    #tnew, ynew = flipit(tvd,3)
-    #    h = tvd[:,2]
-    # try this instead of of fractional doy
-    #    th = tvd[:,15]
-    #    tnew, ynew = flipit2(tvd,3)
 
 
     # this is the edot factor - 
@@ -999,6 +993,7 @@ def rhdot_correction2(station,fname,fname_new,pltit,outlierV,outlierV2,**kwargs)
     xfac = tvd[:,12]
 
 
+    # using the old spline fit way for rhdot
     Ndays = tnew.max()-tnew.min()
     numKnots = int(knots_per_day*(Ndays))
     print('First and last time values in the spline', '{0:8.3f} {1:8.3f} '.format (tnew.min(), tnew.max()) )
@@ -1057,13 +1052,6 @@ def rhdot_correction2(station,fname,fname_new,pltit,outlierV,outlierV2,**kwargs)
     label1 = 'w/o RHdot ' + str(np.round(sigmaBefore,3)) + 'm'
     label2 = 'w RHdot ' + str(np.round(sigmaAfter,3)) + 'm'
 
-    # start the figure, convert from doy to MJD to obstime
-    # not sure this is still used?
-    # yes, the answer is it is not, and caused the code to crash ... sigh. 2026 9 20
-    # mjd0 = g.fdoy2mjd(year,th[0])
-    #print(mjd0,year)
-    #print(th[0],th[-1])
-    #th_obs = sd.mjd_to_obstimes(mjd0 + th-th[0])
 
     #get datetime values
     th_obs = sd.mjd_to_obstimes(th)
@@ -1075,14 +1063,8 @@ def rhdot_correction2(station,fname,fname_new,pltit,outlierV,outlierV2,**kwargs)
     iw = (spl_x > th[0]) & (spl_x < th[-1])
 
     # change to datetime
-    #if multiyear:
     spl_x_obs = sd.mjd_to_obstimes(spl_x[iw])
     plt.plot(spl_x_obs, spl_y[iw], 'c--', label='spline') 
-    #else:
-    #    tm_mjd = g.fdoy2mjd(year, spl_x[iw][0])
-    #    spl_x_obs = sd.mjd_to_obstimes(tm_mjd + spl_x[iw] - spl_x[iw][0] )
-    #    plt.plot(spl_x_obs, spl_y[iw], 'c--', label='spline') # otherwise wonky spline makes a goofy plot
-
     plt.plot(th_obs,correctedRH,'m.',label=label2,markersize=4)
 
     print('\nRMS no RHdot correction (m)', '{0:6.3f}'.format ( sigmaBefore))
@@ -1221,12 +1203,16 @@ def rhdot_correction2(station,fname,fname_new,pltit,outlierV,outlierV2,**kwargs)
     # add mirror time series at beginning and end of series for spline
     th = tvd_new[:,15] # use MJD now
     column = 25 # tells the code which column to use. 
-    tnew, ynew = sd.flipit3(tvd_new,column)
+    if felipe:
+        tnew = tvd_new[:,15]
+        ynew = tvd_new[:,column-1]
+    else:
+        tnew, ynew = sd.flipit3(tvd_new,column)
 
     # pick up the orthometric height from the gnssir_analysis json
     H0, Hdate = sd.find_ortho_height(station,extension)
 
-    # set this up so you can keep track of the new code
+    # set this up so you can keep track of the new code. I think
     multiH0 = False
     if type(H0) == list:
         if len(H0) > 1:
@@ -1248,25 +1234,47 @@ def rhdot_correction2(station,fname,fname_new,pltit,outlierV,outlierV2,**kwargs)
             H0 = H0[0] # so it isn't a list later on?
 
     Ndays = tnew.max()-tnew.min()
-    #print('trying knots2')
+    # 
     knots_per_day = knots2_per_day
 
-    numKnots = int(knots_per_day*(Ndays))
-    #
+    # testing out a better way to do the knots and the fit 
+    if felipe:
+        dell = (24/knots_per_day)/2
+        print(g.mjd_to_datetime(tnew.min()))
+        print(g.mjd_to_datetime(tnew.max()))
 
-    firstKnot_in_minutes = 15
-    t1 = tnew.min()+firstKnot_in_minutes/60/24
-    t2 = tnew.max()-firstKnot_in_minutes/60/24
-    knots =np.linspace(t1,t2,num=numKnots)
+        mjd1 = np.floor(tnew.min())  + dell/24
+        mjd2 = np.ceil(tnew.max())  - dell/24
+        #print(knots_per_day*(mjd2-mjd1))
+        numKnots = int(knots_per_day*(mjd2-mjd1)) # 
+        # print(numKnots)
+        knots =np.linspace(mjd1,mjd2,num=numKnots+1,endpoint=True)
+    # then make sure you don't have knots outside the time period of the data?
+        indices=  np.where(np.logical_and(knots < tnew.max() , knots > tnew.min()))[0]
+        knots = knots[indices]
+        print('These are the new knots using felipe option: knots_times.txt')
+        fout = open('knots_times.txt','w+')
+        for i in range(0,len(knots)):
+            dt = g.mjd_to_datetime(knots[i])
+            fout.write ("{0:4.0f} {1:2.0f} {2:2.0f} {3:2.0f} {4:2.0f} {5:2.0f} \n".format( dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second))
+        fout.close()
+    else:
+        numKnots = int(knots_per_day*(Ndays))
+        firstKnot_in_minutes = 15
+        t1 = tnew.min()+firstKnot_in_minutes/60/24
+        t2 = tnew.max()-firstKnot_in_minutes/60/24
+        knots =np.linspace(t1,t2,num=numKnots)
 
-
-    # extra spline
+    # extra spline but only if you are from Felipe's group and using the multiple H0 values ...
+    # and they use the variables tnew and ynew_Hortho ... 
+    # I think this will still work ... since the knots should be correct ...
     if multiH0:
         t, c, k = interpolate.splrep(tnew, ynew_Hortho, s=0, k=3,t=knots,task=-1)
         spline_Hortho = interpolate.BSpline(t, c, k, extrapolate=False)
 
+
+    # compute spline  for regular people. variables are tnew and ynew
     t, c, k = interpolate.splrep(tnew, ynew, s=0, k=3,t=knots,task=-1)
-    # compute spline - use for times th
     spline = interpolate.BSpline(t, c, k, extrapolate=False)
 
 
@@ -1304,6 +1312,8 @@ def rhdot_correction2(station,fname,fname_new,pltit,outlierV,outlierV2,**kwargs)
     badpoints2 = sd.subdaily_resids_last_stage(station, year, th, biasCor_rh, spline_at_GPS, 
                                                fs, strsig, hires_figs,txtdir, ii,jj,th_even, spline_whole_time)
 
+    # this still needs to be fixed, I think?
+    # spline sent unless you have more than one H0 value
     if multiH0: 
         # for Felipe's group. H0 not used. H0 applied to the spline_Hortho
         sd.vary_Hortho( station, H0, year, txtdir, fs, th[jj], 

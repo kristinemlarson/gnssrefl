@@ -182,6 +182,7 @@ def download_orbits(orbit: str, year: int, month: int, day: int, doy_end: int = 
                         filename, fdir, foundit = g.rapid_gfz_orbits(year, month, day)
 
                 elif pCtr == 'ultra':
+                    foundit = False
                     if year >= 2022:
                         filename, fdir, foundit = g.one_gfz_archive_to_rule_them_all(year, month, day,'ultra',0)
                     if not foundit:

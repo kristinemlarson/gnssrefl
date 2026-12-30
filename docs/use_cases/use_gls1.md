@@ -18,13 +18,13 @@
 
 **DOI:**  [https://doi.org/10.7283/T5WS8RDB](https://doi.org/10.7283/T5WS8RDB)
 
-**Ellipsoidal Coordinates:**
+**Coordinates:**
 
 - Latitude: 66.47940
 
 - Longitude:  -46.31015
 
-- Height: 2150 m
+- Ellipsoidal Height: 2150 m
 
 [Station Page at UNAVCO](https://www.unavco.org/instrumentation/networks/status/nota/overview/gls1)
 
